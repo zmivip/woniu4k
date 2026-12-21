@@ -1282,17 +1282,20 @@ body.admin-view.admin-view .admin-section form label.row input:not([type=checkbo
 body.admin-view.admin-view .admin-section form label.row input[type=number]{width:112px}
 body.admin-view.admin-view .admin-section form label.row button{order:3;flex:0 0 auto}
 body.admin-view.admin-view .admin-section form label.row input[type=checkbox]{
-  appearance:none;-webkit-appearance:none;order:2;flex:0 0 auto;
-  width:36px!important;height:20px!important;min-height:0!important;padding:0!important;
+  appearance:none!important;-webkit-appearance:none!important;order:2;flex:0 0 auto;
+  width:36px!important;height:20px!important;min-width:36px!important;min-height:0!important;max-height:20px!important;
+  padding:0!important;margin:0!important;
   border-radius:99px!important;border:1px solid var(--ops-line)!important;background:var(--ops-panel-3)!important;
-  position:relative;cursor:pointer;transition:background .15s,border-color .15s;
+  box-shadow:none!important;position:relative!important;cursor:pointer;transition:background .15s,border-color .15s;
+  font-size:0!important;line-height:0!important;
 }
 body.admin-view.admin-view .admin-section form label.row input[type=checkbox]::before{
-  content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);
-  width:14px;height:14px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s;
+  content:''!important;position:absolute!important;left:2px!important;top:50%!important;transform:translateY(-50%)!important;
+  width:14px!important;height:14px!important;border-radius:50%!important;background:#8ba0b6!important;box-shadow:none!important;
+  transition:transform .15s,background .15s;
 }
-body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important}
-body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked::before{transform:translate(15px,-50%);background:var(--ops-accent)}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important;box-shadow:none!important}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked::before{transform:translate(15px,-50%)!important;background:var(--ops-accent)!important}
 body.admin-view.admin-view .admin-section form>p{margin:-1px 2px 5px!important;font-size:11.5px!important;line-height:1.65;color:var(--ops-text-3)!important}
 body.admin-view.admin-view .admin-section form>p small{color:var(--ops-text-3)}
 body.admin-view.admin-view .admin-section form>.bar{
@@ -1482,13 +1485,14 @@ body.admin-view.admin-view .ops-toggle{
 body.admin-view.admin-view .ops-toggle strong{display:block;font-size:12.5px;color:var(--ops-text);font-weight:600}
 body.admin-view.admin-view .ops-toggle small{display:block;font-size:11px;color:var(--ops-text-2);margin-top:2px;line-height:1.5}
 body.admin-view.admin-view .ops-toggle input[type=checkbox]{
-  appearance:none;-webkit-appearance:none;flex:0 0 auto;width:38px!important;height:21px!important;min-height:0!important;
+  appearance:none!important;-webkit-appearance:none!important;flex:0 0 auto;width:38px!important;height:21px!important;min-width:38px!important;min-height:0!important;max-height:21px!important;
   padding:0!important;margin:0!important;border-radius:99px!important;border:1px solid var(--ops-line)!important;
-  background:var(--ops-panel-3)!important;position:relative;cursor:pointer;transition:background .15s,border-color .15s;
+  background:var(--ops-panel-3)!important;box-shadow:none!important;position:relative!important;cursor:pointer;transition:background .15s,border-color .15s;
+  font-size:0!important;line-height:0!important;
 }
-body.admin-view.admin-view .ops-toggle input[type=checkbox]::before{content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:15px;height:15px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]::before{content:''!important;position:absolute!important;left:2px!important;top:50%!important;transform:translateY(-50%)!important;width:15px!important;height:15px!important;border-radius:50%!important;background:#8ba0b6!important;box-shadow:none!important;transition:transform .15s,background .15s}
 body.admin-view.admin-view .ops-toggle input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important}
-body.admin-view.admin-view .ops-toggle input[type=checkbox]:checked::before{transform:translate(16px,-50%);background:var(--ops-accent)}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]:checked::before{transform:translate(16px,-50%)!important;background:var(--ops-accent)!important}
 body.admin-view.admin-view .ops-toggle:has(input[type=checkbox]:disabled){opacity:.62;cursor:not-allowed}
 body.admin-view.admin-view .ops-toggle input[type=checkbox]:disabled{cursor:not-allowed}
 body.admin-view.admin-view .ops-divider{height:1px;background:var(--ops-line-soft);margin:2px 0}
@@ -1622,14 +1626,14 @@ body.admin-view.admin-view #modal label.toggle-label{
 body.admin-view.admin-view #modal label.row input[type=checkbox],
 body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]{
   appearance:none!important;-webkit-appearance:none!important;position:relative!important;order:2!important;
-  flex:0 0 36px!important;width:36px!important;height:20px!important;min-height:0!important;padding:0!important;margin:0!important;
+  flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:20px!important;min-height:0!important;max-height:20px!important;padding:0!important;margin:0!important;
   border-radius:99px!important;background:var(--ops-panel-3)!important;border:1px solid var(--ops-line)!important;
-  box-shadow:none!important;cursor:pointer!important;
+  box-shadow:none!important;cursor:pointer!important;font-size:0!important;line-height:0!important;
 }
 body.admin-view.admin-view #modal label.row input[type=checkbox]::before,
 body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]::before{
-  content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;
-  background:#8ba0b6;box-shadow:none;transition:transform .15s,background .15s;
+  content:''!important;position:absolute!important;left:2px!important;top:50%!important;transform:translateY(-50%)!important;width:14px!important;height:14px!important;border-radius:50%!important;
+  background:#8ba0b6!important;box-shadow:none!important;transition:transform .15s,background .15s;
 }
 body.admin-view.admin-view #modal label.row input[type=checkbox]:checked,
 body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]:checked{
@@ -1710,6 +1714,39 @@ body.admin-view.admin-view #logs .log-actions button.icon-button:hover{backgroun
   body.admin-view.admin-view .admin-section form label.row input:not([type=checkbox]):not([type=button]){width:100%;flex:1 1 100%}
   body.admin-view.admin-view #modal .fm-form{grid-template-columns:1fr}
   body.admin-view.admin-view .ops-banner{flex-direction:column;gap:4px}
+}
+/* —— 回归修复：表单页脚主按钮 / 行内图标按钮 —— */
+body.admin-view.admin-view main .adm-form-foot button:not(.secondary){
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+  background:var(--ops-accent)!important;color:#04211d!important;border:1px solid transparent!important;
+  box-shadow:none!important;font:600 12px/1 var(--ops-sans)!important;letter-spacing:0;
+  min-height:31px!important;padding:0 13px!important;border-radius:6px!important;cursor:pointer!important;
+}
+body.admin-view.admin-view main .adm-form-foot button:not(.secondary):hover{background:var(--ops-accent)!important;filter:brightness(1.07)}
+body.admin-view.admin-view main .adm-form-foot button.secondary{
+  background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;box-shadow:none!important;filter:none;
+}
+body.admin-view.admin-view main .adm-form-foot button.secondary:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view main button.icon-button,
+body.admin-view.admin-view main button.icon-button.secondary,
+body.admin-view.admin-view main form label.row button.icon-button,
+body.admin-view.admin-view main .bar button.icon-button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:0!important;
+  flex:0 0 30px!important;width:30px!important;min-width:30px!important;max-width:30px!important;
+  height:30px!important;min-height:30px!important;max-height:30px!important;
+  padding:0!important;border-radius:6px!important;
+  background:var(--ops-panel)!important;border:1px solid var(--ops-line)!important;color:var(--ops-text-2)!important;
+  box-shadow:none!important;font-size:0!important;line-height:0!important;cursor:pointer!important;
+}
+body.admin-view.admin-view main button.icon-button:hover,
+body.admin-view.admin-view main button.icon-button.secondary:hover,
+body.admin-view.admin-view main form label.row button.icon-button:hover,
+body.admin-view.admin-view main .bar button.icon-button:hover{
+  background:var(--ops-panel-3)!important;border-color:#2b4056!important;color:var(--ops-text)!important;filter:none;
+}
+body.admin-view.admin-view main button.icon-button svg{
+  width:15px!important;height:15px!important;margin:0!important;fill:none!important;
+  stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important;
 }
 /* ===== ops-console:end ===== */
 </style>

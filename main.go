@@ -51,6 +51,7 @@ type App struct {
 	serverID      string
 	playFront     *playbackFront
 	member        *memberCenter
+	ops           opsState
 }
 type User struct {
 	ID     string
@@ -304,7 +305,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	respond(w, M{"User": a.userDTO(u), "AccessToken": t, "ServerId": a.serverID, "SessionInfo": a.loginSession(r, u, d)})
 }
 func (a *App) serverInfo() M {
-	return M{"Id": a.serverID, "ServerName": a.displayName(), "Version": "4.8.0.80", "OperatingSystem": "Linux", "ProductName": "Go Emby STRM", "LocalAddress": os.Getenv("PUBLIC_URL"), "WanAddress": os.Getenv("PUBLIC_URL"), "LocalAddresses": []string{os.Getenv("PUBLIC_URL")}, "RemoteAddresses": []string{os.Getenv("PUBLIC_URL")}, "StartupWizardCompleted": true, "SupportsLibraryMonitor": false, "HasUpdateAvailable": false}
+	return M{"Id": a.serverID, "ServerName": a.displayName(), "Notice": a.siteNotice(), "Version": "4.8.0.80", "OperatingSystem": "Linux", "ProductName": "Go Emby STRM", "LocalAddress": os.Getenv("PUBLIC_URL"), "WanAddress": os.Getenv("PUBLIC_URL"), "LocalAddresses": []string{os.Getenv("PUBLIC_URL")}, "RemoteAddresses": []string{os.Getenv("PUBLIC_URL")}, "StartupWizardCompleted": true, "SupportsLibraryMonitor": false, "HasUpdateAvailable": false}
 }
 func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	if done := a.beginProxyDebug(&w, r); done != nil {
@@ -1099,6 +1100,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		a.adminMemberUnbind(w, r)
 	case "/admin/members/settings":
 		a.adminMemberSettings(w, r)
+	case "/admin/system", "/admin/playback", "/admin/tasks", "/admin/site":
+		a.adminOps(w, r, p)
 	case "/admin/status":
 		var n int
 		a.db.QueryRow("SELECT count(*) FROM items").Scan(&n)

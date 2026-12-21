@@ -163,6 +163,7 @@ emby.example.com:8443 {
 - 用户页头部“注册设置”：切换会员自助注册开关（`GET/PUT /admin/members/settings`，body `{"RegisterOpen":bool}`）。
 - 概览页“播放改写 / 播放适配器”展示 `GET /admin/status` 的 `PlaybackRewrite`：`Enabled`、`PublicStreamBase`、适配器 `Configured/Healthy` 等；`/health` 在启用时附带 `playback` 状态。
 - 创建/编辑用户的 `POST/PUT /admin/users` 支持 `ExpireAt`（Unix 秒，0 为不过期）、`Disabled`、`Qq`。
+- 后台“运维控制台”新增系统监控、播放中心、任务与日志、站点与会员设置四页及 `/admin/system`、`/admin/playback`、`/admin/tasks`、`GET/PUT /admin/site` 接口，详见 [ops-console.md](ops-console.md)。
 
 ### 改名迁移
 

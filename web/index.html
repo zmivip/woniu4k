@@ -922,6 +922,796 @@ body.admin-view #modal label.row input[type=checkbox]:checked::before,body.admin
   body.admin-view main .adm-card-body{padding:12px!important}
 }
 /* ===== fbz-admin:end ===== */
+/* ===== ops-console:start ===== */
+/* 运维控制台主题：仅作用于 body.admin-view.admin-view，覆盖旧的玻璃拟态后台样式 */
+body.admin-view.admin-view{
+  --ops-bg:#070b10;
+  --ops-panel:#0e1620;
+  --ops-panel-2:#121d29;
+  --ops-panel-3:#182737;
+  --ops-line:#1d2d3e;
+  --ops-line-soft:#141f2c;
+  --ops-text:#e6eef6;
+  --ops-text-2:#8ba0b6;
+  --ops-text-3:#5c7288;
+  --ops-accent:#2dd4bf;
+  --ops-accent-soft:rgba(45,212,191,.12);
+  --ops-blue:#38bdf8;
+  --ops-blue-soft:rgba(56,189,248,.12);
+  --ops-good:#22c55e;
+  --ops-good-soft:rgba(34,197,94,.13);
+  --ops-warn:#f59e0b;
+  --ops-warn-soft:rgba(245,158,11,.14);
+  --ops-bad:#ef4444;
+  --ops-bad-soft:rgba(239,68,68,.13);
+  --ops-purple:#a78bfa;
+  --ops-purple-soft:rgba(167,139,250,.14);
+  --ops-mono:ui-monospace,SFMono-Regular,"JetBrains Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --ops-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --ops-radius:10px;
+  min-height:100vh;
+  background:var(--ops-bg)!important;
+  color:var(--ops-text)!important;
+  font-family:var(--ops-sans)!important;
+  font-size:13px;
+  line-height:1.5;
+  letter-spacing:0;
+}
+html[data-theme=light] body.admin-view.admin-view{
+  --ops-bg:#eef2f6;
+  --ops-panel:#ffffff;
+  --ops-panel-2:#f4f7fa;
+  --ops-panel-3:#e8eef5;
+  --ops-line:#d5dfea;
+  --ops-line-soft:#e6edf4;
+  --ops-text:#10202f;
+  --ops-text-2:#4f657a;
+  --ops-text-3:#7c90a5;
+  --ops-accent:#0d9488;
+  --ops-accent-soft:rgba(13,148,136,.1);
+  --ops-blue:#0284c7;
+  --ops-blue-soft:rgba(2,132,199,.1);
+  --ops-good:#16a34a;
+  --ops-good-soft:rgba(22,163,74,.12);
+  --ops-warn:#d97706;
+  --ops-warn-soft:rgba(217,119,6,.12);
+  --ops-bad:#dc2626;
+  --ops-bad-soft:rgba(220,38,38,.1);
+  --ops-purple:#7c3aed;
+  --ops-purple-soft:rgba(124,58,237,.1);
+}
+
+/* —— 顶栏 —— */
+body.admin-view.admin-view header{
+  position:sticky!important;top:0!important;z-index:31!important;
+  height:52px!important;min-height:52px!important;padding:0 14px!important;gap:10px!important;
+  display:flex!important;align-items:center!important;
+  background:#0a1017!important;color:#e6eef6!important;
+  border-bottom:1px solid #16222f!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body.admin-view.admin-view header .logo{
+  display:inline-flex!important;align-items:center;gap:8px;
+  color:#e6eef6!important;font-size:15px!important;font-weight:800!important;
+  letter-spacing:.08em!important;background:transparent!important;padding:0 2px!important;min-height:0!important;
+}
+body.admin-view.admin-view header .logo::after{
+  content:"OPS";font-family:var(--ops-mono);font-size:9.5px;font-weight:700;letter-spacing:.12em;
+  color:#2dd4bf;background:rgba(45,212,191,.12);border:1px solid rgba(45,212,191,.32);
+  border-radius:4px;padding:2px 5px;line-height:1.2;
+}
+body.admin-view.admin-view header #nav{margin-left:auto!important;display:flex!important;align-items:center!important;gap:4px!important}
+body.admin-view.admin-view header .icon-button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;
+  border-radius:8px!important;background:transparent!important;border:1px solid transparent!important;color:#9db2c7!important;
+}
+body.admin-view.admin-view header .icon-button:hover{background:#141f2c!important;color:#e6eef6!important}
+body.admin-view.admin-view header .icon-button svg{width:17px!important;height:17px!important;margin:0!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+body.admin-view.admin-view header .user-menu>div{
+  background:#0f1822!important;border:1px solid #1d2d3e!important;border-radius:10px!important;
+  box-shadow:0 18px 44px rgba(0,0,0,.5)!important;padding:5px!important;min-width:176px!important;
+}
+body.admin-view.admin-view header .user-menu>div button{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;
+  width:100%!important;min-height:32px!important;padding:0 9px!important;border-radius:6px!important;
+  background:transparent!important;border:0!important;color:#c9d7e6!important;font:500 12.5px var(--ops-sans)!important;
+}
+body.admin-view.admin-view header .user-menu>div button:hover{background:#172534!important;color:#fff!important}
+
+/* —— 汉堡按钮 —— */
+body.admin-view.admin-view #hamburger{
+  display:inline-flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px;
+  width:34px!important;height:34px!important;padding:0!important;margin:0 4px 0 0!important;
+  background:transparent!important;border:1px solid transparent!important;border-radius:8px!important;z-index:5;
+}
+body.admin-view.admin-view #hamburger:hover{background:#141f2c!important}
+body.admin-view.admin-view #hamburger span{display:block!important;width:16px!important;height:1.6px!important;margin:0!important;border-radius:2px;background:#9db2c7!important;transition:transform .2s,opacity .2s}
+body.admin-view.admin-view.drawer-open #hamburger span:first-child{transform:translateY(5.6px) rotate(45deg)}
+body.admin-view.admin-view.drawer-open #hamburger span:nth-child(2){opacity:0}
+body.admin-view.admin-view.drawer-open #hamburger span:last-child{transform:translateY(-5.6px) rotate(-45deg)}
+
+/* —— 侧边导航 —— */
+body.admin-view.admin-view #drawer{
+  position:fixed!important;top:52px!important;left:0!important;bottom:0!important;
+  width:216px!important;padding:10px 8px 12px!important;
+  display:flex!important;flex-direction:column!important;gap:1px!important;
+  background:#0a1017!important;border-right:1px solid #16222f!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  overflow-y:auto!important;z-index:29!important;
+  transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s ease;
+}
+body.admin-view.admin-view.drawer-open #drawer{transform:translateX(0)!important;visibility:visible!important}
+body.admin-view.admin-view #drawer .adm-brand{
+  display:flex!important;align-items:center;gap:10px;padding:6px 8px 12px!important;margin:0 0 4px!important;
+  border-bottom:1px solid #16222f!important;
+}
+body.admin-view.admin-view .adm-brand-logo{
+  width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:8px!important;
+  display:grid!important;place-items:center;
+  background:linear-gradient(135deg,#2dd4bf,#0ea5e9)!important;color:#04121a!important;
+  font:800 15px var(--ops-mono)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view .adm-brand strong{display:block;font-size:13px;font-weight:700;color:#e6eef6;line-height:1.25}
+body.admin-view.admin-view .adm-brand small{display:block;font-family:var(--ops-mono);font-size:9.5px;color:#5c7288;margin-top:2px;letter-spacing:.09em;text-transform:uppercase}
+body.admin-view.admin-view #drawer .adm-side-label{
+  margin:11px 9px 4px!important;font-family:var(--ops-mono);font-size:9.5px!important;font-weight:600;
+  letter-spacing:.12em;color:#4f6378!important;text-transform:uppercase;opacity:1;
+}
+body.admin-view.admin-view #drawer button,body.admin-view.admin-view #drawer a.adm-nav-link{
+  display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;
+  min-height:33px!important;padding:0 9px!important;margin:0!important;
+  border:1px solid transparent!important;border-radius:6px!important;
+  background:transparent!important;color:#93a7bc!important;
+  font:500 12.5px/1.3 var(--ops-sans)!important;text-align:left!important;text-decoration:none!important;
+  cursor:pointer;position:relative;box-shadow:none!important;
+}
+body.admin-view.admin-view #drawer button svg,body.admin-view.admin-view #drawer a.adm-nav-link svg{
+  width:15px!important;height:15px!important;flex:0 0 15px!important;fill:none!important;stroke:currentColor!important;
+  stroke-width:1.7!important;stroke-linecap:round!important;stroke-linejoin:round!important;opacity:.9;
+}
+body.admin-view.admin-view #drawer button:hover,body.admin-view.admin-view #drawer a.adm-nav-link:hover{background:#121d29!important;color:#e6eef6!important}
+body.admin-view.admin-view #drawer button[aria-current=page],body.admin-view.admin-view #drawer button[aria-current=page]:hover{
+  background:rgba(45,212,191,.1)!important;color:#5eead4!important;font-weight:600!important;
+}
+body.admin-view.admin-view #drawer button[aria-current=page]::before{
+  content:"";position:absolute;left:-8px;top:7px;bottom:7px;width:2px;border-radius:2px;background:#2dd4bf;
+}
+body.admin-view.admin-view #drawer .adm-side-foot{margin-top:auto!important;padding-top:9px!important;border-top:1px solid #16222f!important}
+
+/* —— 主区域与页面头 —— */
+body.admin-view.admin-view main{max-width:none!important;margin:0!important;padding:18px 22px 56px!important;min-height:calc(100vh - 52px)}
+@media(min-width:1000px){
+  body.admin-view.admin-view.drawer-open main{margin-left:216px!important;margin-right:0!important;max-width:none!important;padding:18px 24px 56px!important}
+  body.admin-view.admin-view:not(.drawer-open) main{margin-left:0!important;max-width:none!important}
+}
+body.admin-view.admin-view .admin-section{
+  background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;color:var(--ops-text)!important;
+}
+body.admin-view.admin-view .adm-page-head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  margin:2px 0 14px!important;padding:0 0 12px;border-bottom:1px solid var(--ops-line-soft);
+}
+body.admin-view.admin-view .adm-page-head h1{margin:0 0 4px!important;font-size:20px!important;font-weight:700!important;letter-spacing:-.015em!important;line-height:1.25;color:var(--ops-text)!important}
+body.admin-view.admin-view .adm-page-head p{margin:0!important;font-size:12px!important;color:var(--ops-text-2)!important;line-height:1.6}
+body.admin-view.admin-view .adm-head-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+body.admin-view.admin-view .adm-back{
+  display:inline-flex;align-items:center;gap:4px;background:transparent!important;border:0!important;color:var(--ops-text-2)!important;
+  font-size:12px!important;padding:0!important;min-height:0!important;margin:0 0 6px!important;box-shadow:none!important;
+}
+body.admin-view.admin-view .adm-back:hover{color:var(--ops-accent)!important}
+body.admin-view.admin-view .adm-back svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* —— 按钮 —— */
+body.admin-view.admin-view main button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:31px!important;padding:0 11px!important;border-radius:6px!important;
+  font:600 12px/1 var(--ops-sans)!important;letter-spacing:0;white-space:nowrap;
+  background:var(--ops-accent)!important;color:#04211d!important;border:1px solid transparent!important;
+  cursor:pointer;box-shadow:none!important;transition:background .12s,border-color .12s,filter .12s;
+}
+body.admin-view.admin-view main button:hover{filter:brightness(1.07)}
+body.admin-view.admin-view main button:active{transform:none!important}
+body.admin-view.admin-view main button:disabled{opacity:.45!important;cursor:not-allowed}
+body.admin-view.admin-view main button svg{width:13px!important;height:13px!important;flex:0 0 13px;fill:none!important;stroke:currentColor!important;stroke-width:1.9!important;stroke-linecap:round;stroke-linejoin:round;margin:0}
+body.admin-view.admin-view main button.secondary,body.admin-view.admin-view main .adm-head-actions button:not(.adm-btn-primary){
+  background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border-color:var(--ops-line)!important;
+}
+body.admin-view.admin-view main button.secondary:hover,body.admin-view.admin-view main .adm-head-actions button:not(.adm-btn-primary):hover{background:var(--ops-panel-3)!important;border-color:#2b4056!important}
+body.admin-view.admin-view main button.adm-btn-primary{background:var(--ops-accent)!important;color:#04211d!important;border-color:transparent!important}
+body.admin-view.admin-view main button.adm-btn-sm{min-height:27px!important;padding:0 9px!important;font-size:11.5px!important}
+body.admin-view.admin-view main button.danger{background:var(--ops-bad-soft)!important;color:#f87171!important;border-color:rgba(239,68,68,.3)!important}
+html[data-theme=light] body.admin-view.admin-view main button.danger{color:#b91c1c!important}
+body.admin-view.admin-view main .adm-link{
+  background:transparent!important;border:0!important;color:var(--ops-blue)!important;
+  min-height:0!important;padding:2px 4px!important;font-weight:500!important;font-size:11.5px!important;filter:none!important;
+}
+body.admin-view.admin-view main .adm-link:hover{text-decoration:underline;filter:none!important}
+body.admin-view.admin-view main .adm-head-actions select{min-height:31px!important;height:31px!important;font-size:12px!important;padding:0 8px!important}
+
+/* —— 输入框 —— */
+body.admin-view.admin-view main input:not([type=checkbox]):not([type=radio]):not([type=file]),
+body.admin-view.admin-view main select,body.admin-view.admin-view main textarea{
+  min-height:31px!important;height:auto;padding:6px 9px!important;
+  font:12.5px var(--ops-sans)!important;background:var(--ops-bg)!important;color:var(--ops-text)!important;
+  border:1px solid var(--ops-line)!important;border-radius:6px!important;box-shadow:none!important;outline:none;
+}
+body.admin-view.admin-view main textarea{width:100%;min-height:84px;resize:vertical;line-height:1.6}
+body.admin-view.admin-view main input:focus,body.admin-view.admin-view main select:focus,body.admin-view.admin-view main textarea:focus{
+  border-color:var(--ops-accent)!important;box-shadow:0 0 0 2px var(--ops-accent-soft)!important;
+}
+body.admin-view.admin-view main input::placeholder,body.admin-view.admin-view main textarea::placeholder{color:var(--ops-text-3)}
+body.admin-view.admin-view main input[type=checkbox]{width:15px;height:15px;accent-color:var(--ops-accent)}
+
+/* —— 卡片 —— */
+body.admin-view.admin-view .adm-card{
+  background:var(--ops-panel)!important;border:1px solid var(--ops-line-soft)!important;border-radius:var(--ops-radius)!important;
+  overflow:hidden;margin-bottom:14px!important;box-shadow:none!important;
+}
+body.admin-view.admin-view .adm-card-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;
+  padding:8px 14px!important;border-bottom:1px solid var(--ops-line-soft)!important;background:transparent;
+}
+body.admin-view.admin-view .adm-card-title{display:flex;align-items:center;gap:7px;font-size:12.5px!important;font-weight:600;color:var(--ops-text)!important}
+body.admin-view.admin-view .adm-card-title svg{width:14px!important;height:14px!important;flex:0 0 14px;fill:none!important;stroke:var(--ops-accent)!important;stroke-width:1.8!important;stroke-linecap:round;stroke-linejoin:round}
+body.admin-view.admin-view .adm-card-body{padding:14px!important}
+body.admin-view.admin-view .adm-cols{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}
+
+/* —— 统计卡 —— */
+body.admin-view.admin-view .adm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin-bottom:14px!important}
+body.admin-view.admin-view .adm-stat{
+  display:flex!important;align-items:flex-start!important;gap:10px;padding:12px 14px!important;
+  background:var(--ops-panel)!important;border:1px solid var(--ops-line-soft)!important;border-radius:var(--ops-radius)!important;
+  min-width:0;transition:border-color .15s;
+}
+body.admin-view.admin-view .adm-stat:hover{border-color:var(--ops-line)!important;transform:none!important}
+body.admin-view.admin-view .adm-stat-ic{flex:0 0 31px!important;width:31px!important;height:31px!important;border-radius:7px!important;display:grid!important;place-items:center}
+body.admin-view.admin-view .adm-stat-ic svg{width:15px!important;height:15px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round;stroke-linejoin:round}
+body.admin-view.admin-view .adm-stat-ic.blue{background:var(--ops-blue-soft)!important;color:var(--ops-blue)!important}
+body.admin-view.admin-view .adm-stat-ic.green{background:var(--ops-good-soft)!important;color:var(--ops-good)!important}
+body.admin-view.admin-view .adm-stat-ic.purple{background:var(--ops-purple-soft)!important;color:var(--ops-purple)!important}
+body.admin-view.admin-view .adm-stat-ic.amber{background:var(--ops-warn-soft)!important;color:var(--ops-warn)!important}
+body.admin-view.admin-view .adm-stat>div{min-height:0}
+body.admin-view.admin-view .adm-stat strong{
+  display:block;font-family:var(--ops-mono)!important;font-size:19px!important;font-weight:600!important;
+  letter-spacing:-.02em;line-height:1.2;color:var(--ops-text)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body.admin-view.admin-view .adm-stat div>span{display:block;font-size:11.5px!important;color:var(--ops-text-2)!important;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* —— 列表行 —— */
+body.admin-view.admin-view .adm-list{display:flex;flex-direction:column}
+body.admin-view.admin-view .adm-row{
+  display:flex;align-items:center;gap:10px;padding:9px 14px!important;
+  border-bottom:1px solid var(--ops-line-soft)!important;min-width:0;border-radius:0!important;
+}
+body.admin-view.admin-view .adm-row:last-child{border-bottom:0!important}
+body.admin-view.admin-view .adm-row:hover{background:rgba(127,160,190,.04)!important}
+body.admin-view.admin-view .adm-row-main{flex:1;min-width:0}
+body.admin-view.admin-view .adm-row-main strong,body.admin-view.admin-view .adm-row-title{
+  display:block;font-size:12.5px!important;font-weight:600!important;color:var(--ops-text)!important;line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+body.admin-view.admin-view .adm-row-title{
+  background:transparent!important;border:0!important;padding:0!important;min-height:0!important;
+  text-align:left!important;cursor:pointer;max-width:100%;justify-content:flex-start!important;
+}
+body.admin-view.admin-view .adm-row-title:hover{color:var(--ops-accent)!important;filter:none!important}
+body.admin-view.admin-view .adm-row-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:11.5px!important;color:var(--ops-text-2)!important;line-height:1.5}
+body.admin-view.admin-view .adm-row-sub code{font-family:var(--ops-mono);font-size:10.5px;background:var(--ops-panel-2);border:1px solid var(--ops-line-soft);padding:1px 5px;border-radius:4px;color:var(--ops-text-2);overflow-wrap:anywhere}
+body.admin-view.admin-view .adm-time{font-family:var(--ops-mono);font-size:10.5px!important;color:var(--ops-text-3)!important;white-space:nowrap;flex-shrink:0}
+body.admin-view.admin-view .adm-tile{flex:0 0 28px!important;width:28px!important;height:28px!important;border-radius:6px!important;display:grid!important;place-items:center;background:var(--ops-panel-2)!important;color:var(--ops-text-2)!important;border:1px solid var(--ops-line-soft)}
+body.admin-view.admin-view .adm-tile svg{width:14px!important;height:14px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round;stroke-linejoin:round}
+body.admin-view.admin-view .adm-avatar{flex:0 0 28px!important;width:28px!important;height:28px!important;border-radius:6px!important;display:grid!important;place-items:center;background:var(--ops-blue-soft)!important;color:var(--ops-blue)!important;font:700 11.5px var(--ops-mono)!important}
+
+/* —— 徽标 —— */
+body.admin-view.admin-view .adm-chip{
+  display:inline-flex!important;align-items:center;gap:4px;font:500 10.5px/1.6 var(--ops-mono)!important;
+  padding:1px 6px!important;border-radius:4px!important;background:var(--ops-panel-2)!important;color:var(--ops-text-2)!important;
+  border:1px solid var(--ops-line-soft)!important;white-space:nowrap;letter-spacing:0;
+}
+body.admin-view.admin-view .adm-chip.ok{background:var(--ops-good-soft)!important;color:var(--ops-good)!important;border-color:rgba(34,197,94,.3)!important}
+body.admin-view.admin-view .adm-chip.off,body.admin-view.admin-view .adm-chip.bad{background:var(--ops-bad-soft)!important;color:#f87171!important;border-color:rgba(239,68,68,.3)!important}
+html[data-theme=light] body.admin-view.admin-view .adm-chip.off,html[data-theme=light] body.admin-view.admin-view .adm-chip.bad{color:#b91c1c!important}
+body.admin-view.admin-view .adm-chip.warn{background:var(--ops-warn-soft)!important;color:var(--ops-warn)!important;border-color:rgba(245,158,11,.3)!important}
+body.admin-view.admin-view .adm-chip.blue{background:var(--ops-blue-soft)!important;color:var(--ops-blue)!important;border-color:rgba(56,189,248,.3)!important}
+body.admin-view.admin-view .adm-empty{display:flex!important;flex-direction:column!important;align-items:center!important;gap:7px;padding:32px 16px!important;color:var(--ops-text-3)!important;font-size:12px!important;text-align:center}
+body.admin-view.admin-view .adm-empty strong{color:var(--ops-text-2)!important;font-size:12.5px!important}
+body.admin-view.admin-view .adm-empty .adm-tile{width:38px!important;height:38px!important;flex-basis:38px!important;border-radius:9px!important}
+body.admin-view.admin-view .adm-empty button{margin-top:4px}
+
+/* —— 键值 / 快捷操作 —— */
+body.admin-view.admin-view .adm-kv{padding:4px 14px!important}
+body.admin-view.admin-view .adm-kv>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0!important;border-bottom:1px solid var(--ops-line-soft)!important;font-size:12px}
+body.admin-view.admin-view .adm-kv>div:last-child{border-bottom:0!important}
+body.admin-view.admin-view .adm-kv span{color:var(--ops-text-2)}
+body.admin-view.admin-view .adm-kv strong{color:var(--ops-text);font-weight:600;display:inline-flex;align-items:center;gap:6px;text-align:right}
+body.admin-view.admin-view .adm-dot{width:6px;height:6px;border-radius:50%;display:inline-block;background:var(--ops-text-3)}
+body.admin-view.admin-view .adm-dot.ok{background:var(--ops-good);box-shadow:0 0 0 3px var(--ops-good-soft)}
+body.admin-view.admin-view .adm-quick{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 14px!important}
+body.admin-view.admin-view .adm-quick button{min-height:32px!important;justify-content:flex-start!important;font-size:12px!important}
+
+/* —— 扫描进度环 —— */
+body.admin-view.admin-view main .scan-circle{
+  width:32px!important;height:32px!important;flex:0 0 32px;border-radius:50%;
+  background:conic-gradient(var(--ops-accent) var(--pct,0%),var(--ops-panel-3) 0)!important;
+  display:grid;place-items:center;position:relative;
+}
+body.admin-view.admin-view main .scan-circle span{
+  width:25px!important;height:25px!important;border-radius:50%;background:var(--ops-panel)!important;
+  display:grid;place-items:center;font:600 9px var(--ops-mono)!important;color:var(--ops-text-2)!important;
+}
+
+/* —— 行内菜单 —— */
+body.admin-view.admin-view main .fm-menu{position:relative;flex:0 0 auto}
+body.admin-view.admin-view main .fm-menu summary{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:27px!important;height:27px!important;min-height:0!important;padding:0!important;
+  border-radius:6px!important;border:1px solid transparent!important;background:transparent!important;
+  color:var(--ops-text-3)!important;font-size:15px;line-height:1;list-style:none;cursor:pointer;
+}
+body.admin-view.admin-view main .fm-menu summary::-webkit-details-marker{display:none}
+body.admin-view.admin-view main .fm-menu summary:hover,body.admin-view.admin-view main .fm-menu[open] summary{background:var(--ops-panel-2)!important;color:var(--ops-text)!important}
+body.admin-view.admin-view main .fm-pop{
+  position:absolute;right:0;top:30px;z-index:22;display:flex;flex-direction:column;gap:1px;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line)!important;border-radius:8px!important;
+  padding:4px!important;min-width:168px!important;box-shadow:0 16px 40px rgba(0,0,0,.48)!important;
+}
+body.admin-view.admin-view main .fm-pop button{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;
+  width:100%!important;min-height:29px!important;padding:0 9px!important;border-radius:5px!important;
+  background:transparent!important;border:0!important;color:var(--ops-text)!important;
+  font:500 12px var(--ops-sans)!important;filter:none!important;
+}
+body.admin-view.admin-view main .fm-pop button:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view main .fm-pop button.danger{background:transparent!important;color:#f87171!important}
+body.admin-view.admin-view main .fm-pop button.danger:hover{background:var(--ops-bad-soft)!important}
+html[data-theme=light] body.admin-view.admin-view main .fm-pop button.danger{color:#b91c1c!important}
+
+/* —— 设置表单 —— */
+body.admin-view.admin-view .admin-section form#media-settings,
+body.admin-view.admin-view .admin-section form#enhancements{display:flex;flex-direction:column;gap:7px}
+body.admin-view.admin-view .admin-section form label.row{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:14px!important;
+  margin:0!important;padding:9px 13px!important;min-height:0!important;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important;
+  font-size:12.5px!important;color:var(--ops-text)!important;line-height:1.5;
+}
+body.admin-view.admin-view .admin-section form label.row input:not([type=checkbox]):not([type=button]){
+  order:2;width:min(300px,52%);flex:0 0 auto;min-width:0;
+}
+body.admin-view.admin-view .admin-section form label.row input[type=number]{width:112px}
+body.admin-view.admin-view .admin-section form label.row button{order:3;flex:0 0 auto}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;order:2;flex:0 0 auto;
+  width:36px!important;height:20px!important;min-height:0!important;padding:0!important;
+  border-radius:99px!important;border:1px solid var(--ops-line)!important;background:var(--ops-panel-3)!important;
+  position:relative;cursor:pointer;transition:background .15s,border-color .15s;
+}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]::before{
+  content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);
+  width:14px;height:14px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s;
+}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important}
+body.admin-view.admin-view .admin-section form label.row input[type=checkbox]:checked::before{transform:translate(15px,-50%);background:var(--ops-accent)}
+body.admin-view.admin-view .admin-section form>p{margin:-1px 2px 5px!important;font-size:11.5px!important;line-height:1.65;color:var(--ops-text-3)!important}
+body.admin-view.admin-view .admin-section form>p small{color:var(--ops-text-3)}
+body.admin-view.admin-view .admin-section form>.bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0!important;padding:9px 13px!important;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important;font-size:12.5px;
+}
+body.admin-view.admin-view .admin-section form>.bar>span:first-child{flex:1;min-width:120px}
+body.admin-view.admin-view .adm-form-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:5px!important;padding-top:11px!important;border-top:1px solid var(--ops-line-soft)!important}
+body.admin-view.admin-view .adm-queue{margin:10px 0 0!important;font-family:var(--ops-mono);font-size:11px!important;color:var(--ops-text-3)!important}
+body.admin-view.admin-view #order .row{
+  display:flex;align-items:center;gap:10px;margin:0!important;padding:8px 14px!important;min-height:0!important;
+  border-bottom:1px solid var(--ops-line-soft)!important;border-radius:0!important;background:transparent!important;
+}
+body.admin-view.admin-view #order .drag-handle{
+  width:29px!important;height:29px!important;min-height:29px!important;padding:0!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center;
+  border-radius:6px!important;font-size:12px;color:var(--ops-text-2)!important;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line)!important;
+}
+body.admin-view.admin-view #order .info{font-size:12.5px}
+
+/* —— 状态圆点 —— */
+body.admin-view.admin-view .library-status{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:99px;font-size:9.5px;flex:0 0 19px;background:var(--ops-panel-2);color:var(--ops-text-3)}
+body.admin-view.admin-view .library-status.ready{color:#22c55e!important}
+body.admin-view.admin-view .library-status.busy{color:#38bdf8!important}
+body.admin-view.admin-view .library-status.error,body.admin-view.admin-view .library-status.interrupted{color:#ef4444!important}
+
+/* —— 对话框：通用 —— */
+body.admin-view.admin-view dialog{
+  background:var(--ops-panel)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;
+  border-radius:12px!important;box-shadow:0 24px 64px rgba(0,0,0,.55)!important;padding:18px!important;
+  max-width:min(720px,calc(100vw - 24px));
+}
+body.admin-view.admin-view dialog::backdrop{background:rgba(2,6,10,.62)!important;backdrop-filter:blur(3px)}
+body.admin-view.admin-view dialog h2{font-size:16px!important;font-weight:700!important;margin:0 0 13px!important;color:var(--ops-text)!important;letter-spacing:-.01em}
+body.admin-view.admin-view dialog h3{font-size:12.5px;color:var(--ops-text-2)}
+body.admin-view.admin-view dialog p{font-size:12.5px;color:var(--ops-text-2);line-height:1.65}
+body.admin-view.admin-view dialog code{font-family:var(--ops-mono);font-size:11.5px;color:var(--ops-accent)}
+body.admin-view.admin-view dialog button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px;
+  min-height:32px!important;padding:0 12px!important;border-radius:6px!important;
+  font:600 12px/1 var(--ops-sans)!important;background:var(--ops-accent)!important;color:#04211d!important;
+  border:1px solid transparent!important;cursor:pointer;box-shadow:none!important;
+}
+body.admin-view.admin-view dialog button.secondary{background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border-color:var(--ops-line)!important}
+body.admin-view.admin-view dialog button.secondary:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view dialog button.danger{background:var(--ops-bad-soft)!important;color:#f87171!important;border-color:rgba(239,68,68,.3)!important}
+body.admin-view.admin-view dialog button.icon-button{
+  width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;border-radius:6px!important;
+  background:transparent!important;border-color:transparent!important;color:var(--ops-text-2)!important;
+}
+body.admin-view.admin-view dialog button.icon-button:hover{background:var(--ops-panel-3)!important;color:var(--ops-text)!important}
+body.admin-view.admin-view dialog button.icon-button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.admin-view.admin-view #modal{width:min(620px,calc(100vw - 24px))!important}
+body.admin-view.admin-view #modal .fm-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+body.admin-view.admin-view #modal .fm-form>label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--ops-text-2)}
+body.admin-view.admin-view #modal .fm-form>label:only-of-type,body.admin-view.admin-view #modal .fm-form>#library-paths,body.admin-view.admin-view #modal .fm-form>.bar,body.admin-view.admin-view #modal .fm-form>.toggle-label,body.admin-view.admin-view #modal .fm-form>p,body.admin-view.admin-view #modal .fm-form>label.row{grid-column:1/-1}
+body.admin-view.admin-view #modal .fm-form input:not([type=checkbox]):not([type=button]),body.admin-view.admin-view #modal .fm-form select{
+  width:100%;min-width:0;height:33px!important;min-height:33px!important;padding:0 9px!important;
+  background:var(--ops-bg)!important;border:1px solid var(--ops-line)!important;border-radius:6px!important;color:var(--ops-text)!important;font-size:12.5px!important;
+}
+body.admin-view.admin-view #modal .fm-form label.row{
+  display:flex!important;align-items:center!important;gap:9px;margin:0!important;padding:9px 12px!important;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important;
+  font-size:12.5px!important;color:var(--ops-text)!important;flex-direction:row!important;
+}
+body.admin-view.admin-view #modal .form-actions{display:flex!important;justify-content:flex-end!important;gap:7px;margin-top:3px!important;grid-column:1/-1}
+body.admin-view.admin-view #modal .fm-form>label input[type=checkbox],body.admin-view.admin-view #modal .fm-form>label.toggle-label input[type=checkbox]{
+  order:0;appearance:none;-webkit-appearance:none;width:36px!important;height:20px!important;min-height:0!important;padding:0!important;
+  border-radius:99px!important;border:1px solid var(--ops-line)!important;background:var(--ops-panel-3)!important;position:relative;cursor:pointer;flex:0 0 auto;
+}
+body.admin-view.admin-view #modal .fm-form>label.toggle-label{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;padding:9px 12px;background:var(--ops-panel-2);border:1px solid var(--ops-line-soft);border-radius:8px;font-size:12.5px;color:var(--ops-text)}
+body.admin-view.admin-view #modal .fm-form>label.toggle-label input[type=checkbox]::before{content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s}
+body.admin-view.admin-view #modal .fm-form>label.toggle-label input[type=checkbox]:checked,body.admin-view.admin-view #modal .fm-form>label input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important}
+body.admin-view.admin-view #modal .fm-form>label.toggle-label input[type=checkbox]:checked::before,body.admin-view.admin-view #modal .fm-form>label input[type=checkbox]:checked::before{transform:translate(15px,-50%);background:var(--ops-accent)}
+body.admin-view.admin-view #modal .fm-form>label input[type=checkbox]::before{content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s}
+body.admin-view.admin-view #modal .row{display:flex;align-items:center;gap:8px;margin:0!important;padding:8px 12px!important;background:var(--ops-panel-2)!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important}
+body.admin-view.admin-view #modal #library-paths{display:flex;flex-direction:column;gap:8px}
+body.admin-view.admin-view #modal #library-paths .row input{flex:1;width:0}
+body.admin-view.admin-view #modal input[readonly][role=button]{cursor:pointer}
+
+/* —— 实时日志对话框 —— */
+body.admin-view.admin-view #logs{width:min(860px,calc(100vw - 20px))!important;max-height:86vh!important;padding:0!important;overflow:hidden}
+body.admin-view.admin-view #logs[open]{display:flex!important;flex-direction:column}
+body.admin-view.admin-view .log-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid var(--ops-line-soft);background:var(--ops-panel-2)}
+body.admin-view.admin-view .log-tabs{display:flex;gap:6px;align-items:center}
+body.admin-view.admin-view .log-actions{display:flex;gap:5px;align-items:center}
+body.admin-view.admin-view #logs .fm-menu{position:relative}
+body.admin-view.admin-view #logs .fm-menu summary{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;border-radius:6px!important;border:1px solid transparent!important;background:transparent!important;color:var(--ops-text-2)!important;list-style:none;cursor:pointer}
+body.admin-view.admin-view #logs .fm-menu summary::-webkit-details-marker{display:none}
+body.admin-view.admin-view #logs .fm-menu summary:hover,body.admin-view.admin-view #logs .fm-menu[open] summary{background:var(--ops-panel-3)!important;color:var(--ops-text)!important}
+body.admin-view.admin-view #logs .fm-pop{position:absolute;left:0;top:34px;z-index:30;display:flex;flex-direction:column;gap:1px;background:var(--ops-panel-2)!important;border:1px solid var(--ops-line)!important;border-radius:8px!important;padding:4px!important;min-width:150px!important;box-shadow:0 16px 40px rgba(0,0,0,.5)!important}
+body.admin-view.admin-view #logs .fm-pop button{display:flex!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;min-height:29px!important;padding:0 9px!important;border-radius:5px!important;background:transparent!important;border:0!important;color:var(--ops-text)!important;font:500 12px var(--ops-sans)!important;text-align:left!important}
+body.admin-view.admin-view #logs .fm-pop button:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view #logs .fm-pop button[aria-selected=true]{color:var(--ops-accent)!important}
+body.admin-view.admin-view #log-status{margin:0!important;padding:8px 13px;font-family:var(--ops-mono);font-size:10.5px;color:var(--ops-text-3)!important;border-bottom:1px solid var(--ops-line-soft);background:var(--ops-panel)}
+body.admin-view.admin-view #log-content{overflow:auto;padding:2px 13px 10px;flex:1;max-height:60vh}
+body.admin-view.admin-view .log-entry{display:block!important;padding:9px 0!important;border-bottom:1px solid var(--ops-line-soft)!important;font-size:11.5px;color:var(--ops-text-2);overflow-wrap:anywhere;background:transparent!important}
+body.admin-view.admin-view .log-entry strong{color:var(--ops-text);font-size:12px}
+body.admin-view.admin-view .log-entry p{margin:3px 0;line-height:1.6;font-size:11.5px;color:var(--ops-text-2)}
+body.admin-view.admin-view .log-entry p[role=alert]{color:#f87171}
+html[data-theme=light] body.admin-view.admin-view .log-entry p[role=alert]{color:#b91c1c}
+body.admin-view.admin-view #logs progress{width:100%;height:5px;accent-color:var(--ops-accent);border:0;border-radius:99px;overflow:hidden;background:var(--ops-panel-3)}
+body.admin-view.admin-view #logs progress::-webkit-progress-bar{background:var(--ops-panel-3);border-radius:99px}
+body.admin-view.admin-view #logs progress::-webkit-progress-value{background:var(--ops-accent);border-radius:99px}
+
+/* —— 目录选择器 —— */
+body.admin-view.admin-view #fm-picker{width:min(540px,calc(100vw - 24px))!important;padding:16px!important}
+body.admin-view.admin-view #fm-picker h2{margin-bottom:6px!important}
+body.admin-view.admin-view #fm-picker .picker-path{font-family:var(--ops-mono);font-size:10.5px;color:var(--ops-text-3);margin:0 0 8px;overflow-wrap:anywhere}
+body.admin-view.admin-view #fm-picker .directory-list{display:flex;flex-direction:column;gap:2px;max-height:290px;overflow:auto;margin:8px 0;padding:4px;background:var(--ops-bg);border:1px solid var(--ops-line-soft);border-radius:8px}
+body.admin-view.admin-view #fm-picker .directory-list button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:8px;width:100%!important;min-height:31px!important;padding:0 8px!important;background:transparent!important;border:0!important;border-radius:5px!important;color:var(--ops-text)!important;font-weight:500!important;text-align:left!important}
+body.admin-view.admin-view #fm-picker .directory-list button:hover{background:var(--ops-panel-2)!important}
+body.admin-view.admin-view #fm-picker .directory-list button.selected{box-shadow:inset 0 0 0 1px var(--ops-accent)}
+body.admin-view.admin-view #fm-picker .directory-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.admin-view.admin-view #fm-picker .picker-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:8px}
+body.admin-view.admin-view dialog .directory-list{display:flex;flex-wrap:wrap;gap:6px;max-height:280px;overflow:auto;margin:8px 0}
+body.admin-view.admin-view dialog .directory-list button{font-weight:500!important;min-height:29px!important;padding:0 9px!important;background:var(--ops-panel-2)!important;border:1px solid var(--ops-line)!important;color:var(--ops-text)!important;border-radius:6px!important}
+
+/* —— Toast —— */
+body.admin-view.admin-view #toast{
+  position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99;
+  background:#0f1a25!important;color:#e6eef6!important;border:1px solid #24384c!important;border-left:3px solid var(--ops-accent)!important;
+  border-radius:8px!important;padding:9px 15px!important;font-size:12px!important;box-shadow:0 16px 40px rgba(0,0,0,.5)!important;
+}
+
+/* —— 运维控制台专用组件 —— */
+body.admin-view.admin-view .ops-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px;margin-bottom:14px}
+body.admin-view.admin-view .ops-metric{display:flex;flex-direction:column;gap:5px;padding:11px 13px;background:var(--ops-panel);border:1px solid var(--ops-line-soft);border-radius:var(--ops-radius);min-width:0}
+body.admin-view.admin-view .ops-metric-label{font-family:var(--ops-mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ops-text-3)}
+body.admin-view.admin-view .ops-metric-value{display:flex;align-items:baseline;gap:5px;font-family:var(--ops-mono);font-size:21px;font-weight:600;letter-spacing:-.02em;color:var(--ops-text);line-height:1.1;white-space:nowrap}
+body.admin-view.admin-view .ops-metric-value small{font-size:10.5px;font-weight:500;color:var(--ops-text-3);letter-spacing:0}
+body.admin-view.admin-view .ops-metric-sub{font-size:10.5px;color:var(--ops-text-2);line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+body.admin-view.admin-view .ops-meter{height:4px;border-radius:99px;background:var(--ops-panel-3);overflow:hidden;margin-top:1px}
+body.admin-view.admin-view .ops-meter>i{display:block;height:100%;border-radius:99px;background:var(--ops-accent);transition:width .35s ease}
+body.admin-view.admin-view .ops-meter.blue>i{background:var(--ops-blue)}
+body.admin-view.admin-view .ops-meter.warn>i{background:var(--ops-warn)}
+body.admin-view.admin-view .ops-meter.bad>i{background:var(--ops-bad)}
+body.admin-view.admin-view .ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+body.admin-view.admin-view .ops-grid>*{min-width:0}
+body.admin-view.admin-view .ops-grid.wide-left{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+body.admin-view.admin-view .ops-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.admin-view.admin-view .ops-table-wrap{overflow-x:auto;max-width:100%}
+body.admin-view.admin-view table.ops-table{width:100%;min-width:460px;border-collapse:collapse;font-size:12px}
+body.admin-view.admin-view .ops-table th{
+  position:sticky;top:0;text-align:left;padding:7px 13px;
+  font:600 9.5px var(--ops-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--ops-text-3);
+  background:var(--ops-panel-2);border-bottom:1px solid var(--ops-line-soft);white-space:nowrap;
+}
+body.admin-view.admin-view .ops-table td{padding:8px 13px;border-bottom:1px solid var(--ops-line-soft);color:var(--ops-text-2);vertical-align:middle}
+body.admin-view.admin-view .ops-table tr:last-child td{border-bottom:0}
+body.admin-view.admin-view .ops-table tbody tr:hover td{background:rgba(127,160,190,.04)}
+body.admin-view.admin-view .ops-table td.strong,body.admin-view.admin-view .ops-table td strong{color:var(--ops-text);font-weight:600}
+body.admin-view.admin-view .ops-table td .ops-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ops-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+body.admin-view.admin-view .ops-table .ops-mono{font-family:var(--ops-mono);font-size:10.5px}
+body.admin-view.admin-view .ops-table td.right,body.admin-view.admin-view .ops-table th.right{text-align:right}
+body.admin-view.admin-view .ops-table td.nowrap{white-space:nowrap}
+body.admin-view.admin-view .ops-table .ops-progress{display:flex;align-items:center;gap:7px;min-width:110px}
+body.admin-view.admin-view .ops-table .ops-progress .ops-meter{flex:1;margin:0}
+body.admin-view.admin-view .ops-table .ops-progress span{font-family:var(--ops-mono);font-size:10px;color:var(--ops-text-3);min-width:32px;text-align:right}
+body.admin-view.admin-view .ops-empty{padding:26px 14px;text-align:center;color:var(--ops-text-3);font-size:12px}
+body.admin-view.admin-view .ops-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ops-text-3);flex:0 0 7px}
+body.admin-view.admin-view .ops-dot.ok{background:var(--ops-good);box-shadow:0 0 0 3px var(--ops-good-soft)}
+body.admin-view.admin-view .ops-dot.warn{background:var(--ops-warn);box-shadow:0 0 0 3px var(--ops-warn-soft)}
+body.admin-view.admin-view .ops-dot.bad{background:var(--ops-bad);box-shadow:0 0 0 3px var(--ops-bad-soft)}
+body.admin-view.admin-view .ops-dot.blue{background:var(--ops-blue);box-shadow:0 0 0 3px var(--ops-blue-soft)}
+body.admin-view.admin-view .ops-dot.live{animation:opsPulse 1.8s ease-in-out infinite}
+@keyframes opsPulse{0%,100%{opacity:1}50%{opacity:.3}}
+body.admin-view.admin-view .ops-state{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ops-text);white-space:nowrap}
+body.admin-view.admin-view .ops-live{display:inline-flex;align-items:center;gap:6px;font-family:var(--ops-mono);font-size:10px;color:var(--ops-text-3);letter-spacing:.03em;white-space:nowrap}
+body.admin-view.admin-view .ops-banner{
+  display:flex;align-items:flex-start;gap:10px;padding:10px 13px;margin-bottom:14px;
+  background:var(--ops-blue-soft);border:1px solid rgba(56,189,248,.25);border-radius:var(--ops-radius);font-size:12px;color:var(--ops-text);
+}
+body.admin-view.admin-view .ops-banner strong{color:var(--ops-blue);font-family:var(--ops-mono);font-size:10px;letter-spacing:.08em;white-space:nowrap;padding-top:2px}
+body.admin-view.admin-view .ops-banner p{margin:0;color:var(--ops-text-2);line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+body.admin-view.admin-view .ops-note{font-size:11px;color:var(--ops-text-3);line-height:1.65;margin:8px 0 0}
+body.admin-view.admin-view .ops-actions-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+body.admin-view.admin-view .ops-form{display:flex;flex-direction:column;gap:10px}
+body.admin-view.admin-view .ops-field{display:flex;flex-direction:column;gap:5px}
+body.admin-view.admin-view .ops-field>span{font-size:11.5px;color:var(--ops-text-2)}
+body.admin-view.admin-view .ops-field small{font-size:10.5px;color:var(--ops-text-3);line-height:1.5}
+body.admin-view.admin-view .ops-toggle{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 13px;
+  background:var(--ops-panel-2);border:1px solid var(--ops-line-soft);border-radius:8px;cursor:pointer;
+}
+body.admin-view.admin-view .ops-toggle strong{display:block;font-size:12.5px;color:var(--ops-text);font-weight:600}
+body.admin-view.admin-view .ops-toggle small{display:block;font-size:11px;color:var(--ops-text-2);margin-top:2px;line-height:1.5}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;flex:0 0 auto;width:38px!important;height:21px!important;min-height:0!important;
+  padding:0!important;margin:0!important;border-radius:99px!important;border:1px solid var(--ops-line)!important;
+  background:var(--ops-panel-3)!important;position:relative;cursor:pointer;transition:background .15s,border-color .15s;
+}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]::before{content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:15px;height:15px;border-radius:50%;background:#8ba0b6;transition:transform .15s,background .15s}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]:checked{background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]:checked::before{transform:translate(16px,-50%);background:var(--ops-accent)}
+body.admin-view.admin-view .ops-toggle:has(input[type=checkbox]:disabled){opacity:.62;cursor:not-allowed}
+body.admin-view.admin-view .ops-toggle input[type=checkbox]:disabled{cursor:not-allowed}
+body.admin-view.admin-view .ops-divider{height:1px;background:var(--ops-line-soft);margin:2px 0}
+body.admin-view.admin-view .ops-err-list{display:flex;flex-direction:column}
+body.admin-view.admin-view .ops-err{padding:9px 14px;border-bottom:1px solid var(--ops-line-soft);font-size:11.5px;color:var(--ops-text-2);overflow-wrap:anywhere}
+body.admin-view.admin-view .ops-err:last-child{border-bottom:0}
+body.admin-view.admin-view .ops-err strong{display:block;color:var(--ops-text);font-size:12px;font-weight:600;margin-bottom:2px}
+body.admin-view.admin-view .ops-err em{display:block;font-style:normal;color:#f87171;margin-top:2px}
+html[data-theme=light] body.admin-view.admin-view .ops-err em{color:#b91c1c}
+body.admin-view.admin-view .ops-err small{display:block;margin-top:3px;font-family:var(--ops-mono);font-size:10px;color:var(--ops-text-3)}
+body.admin-view.admin-view .ops-pill-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+body.admin-view.admin-view .ops-loading{padding:30px 14px;text-align:center;font-family:var(--ops-mono);font-size:11px;color:var(--ops-text-3)}
+body.admin-view.admin-view .ops-spin{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.6px solid var(--ops-line);border-top-color:var(--ops-accent);animation:opsSpin .8s linear infinite;vertical-align:-1px;margin-right:6px}
+@keyframes opsSpin{to{transform:rotate(360deg)}}
+
+/* —— 最终覆盖：压过 fbz 旧主题的高优先级规则 —— */
+body.admin-view.admin-view main{
+  background:var(--ops-bg)!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  color:var(--ops-text)!important;min-height:calc(100vh - 52px)!important;
+}
+body.admin-view.admin-view main .adm-card,
+body.admin-view.admin-view main .adm-cols .adm-card{
+  background:var(--ops-panel)!important;border:1px solid var(--ops-line-soft)!important;border-radius:var(--ops-radius)!important;
+  box-shadow:none!important;overflow:hidden!important;margin-bottom:14px!important;max-width:100%;min-width:0;
+}
+body.admin-view.admin-view main .adm-cols>*,
+body.admin-view.admin-view .ops-grid>*,
+body.admin-view.admin-view .ops-metrics>*,
+body.admin-view.admin-view .adm-stats>*{min-width:0!important}
+body.admin-view.admin-view main .adm-card>.adm-list>.adm-row:first-child,
+body.admin-view.admin-view main .adm-card>.fm-list>.fm-row:first-child{border-top-left-radius:0!important;border-top-right-radius:0!important}
+body.admin-view.admin-view main .adm-card>.adm-list>.adm-row:last-child,
+body.admin-view.admin-view main .adm-card>.fm-list>.fm-row:last-child{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+
+/* 表单/快捷按钮与提交按钮 */
+body.admin-view.admin-view main button.secondary,
+body.admin-view.admin-view main .adm-quick button,
+body.admin-view.admin-view main form label.row button,
+body.admin-view.admin-view main #chooseDir{
+  background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;
+  box-shadow:none!important;font-weight:600!important;min-height:31px!important;padding:0 11px!important;border-radius:6px!important;
+}
+body.admin-view.admin-view main button.secondary:hover,
+body.admin-view.admin-view main .adm-quick button:hover,
+body.admin-view.admin-view main form label.row button:hover,
+body.admin-view.admin-view main #chooseDir:hover{background:var(--ops-panel-3)!important;border-color:#2b4056!important}
+body.admin-view.admin-view main .adm-quick button{justify-content:flex-start!important;font-weight:500!important;min-height:32px!important;font-size:12px!important}
+body.admin-view.admin-view main form button[type=submit]{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px;
+  min-height:31px!important;padding:0 11px!important;border-radius:6px!important;
+  background:var(--ops-accent)!important;color:#04211d!important;border:1px solid transparent!important;
+  box-shadow:none!important;font:600 12px/1 var(--ops-sans)!important;letter-spacing:0;filter:none;
+}
+body.admin-view.admin-view main form button[type=submit]:hover{background:var(--ops-accent)!important;filter:brightness(1.07)}
+body.admin-view.admin-view main form button[type=submit].secondary{
+  background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;filter:none;
+}
+body.admin-view.admin-view main form button[type=submit].secondary:hover{background:var(--ops-panel-3)!important;filter:none}
+body.admin-view.admin-view main .adm-form-foot button{
+  min-width:0!important;border-radius:6px!important;font-weight:600!important;padding:0 13px!important;min-height:31px!important;
+}
+
+/* 下拉选择框箭头（覆盖 fbz 的固定 15px 偏移） */
+body.admin-view.admin-view main select{
+  appearance:none!important;-webkit-appearance:none!important;padding:6px 26px 6px 9px!important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ops-text-2) 50%),linear-gradient(135deg,var(--ops-text-2) 50%,transparent 50%)!important;
+  background-position:calc(100% - 14px) calc(50% - 2px),calc(100% - 9px) calc(50% - 2px)!important;
+  background-size:5px 5px,5px 5px!important;background-repeat:no-repeat!important;background-color:var(--ops-bg)!important;
+}
+
+/* 弹窗 #modal */
+body.admin-view.admin-view #modal{
+  background:var(--ops-panel)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;
+  border-radius:12px!important;box-shadow:0 24px 64px rgba(0,0,0,.55)!important;padding:18px!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;font-family:var(--ops-sans)!important;
+  max-width:min(720px,calc(100vw - 24px));
+}
+body.admin-view.admin-view #modal::backdrop{background:rgba(2,6,10,.62)!important;backdrop-filter:blur(3px)!important;-webkit-backdrop-filter:blur(3px)!important}
+body.admin-view.admin-view #modal h2{font-size:16px!important;font-weight:700!important;margin:0 0 13px!important;color:var(--ops-text)!important;letter-spacing:-.01em!important}
+body.admin-view.admin-view #modal h3{font-size:12.5px!important;font-weight:600!important;color:var(--ops-text-2)!important}
+body.admin-view.admin-view #modal p,body.admin-view.admin-view #modal label{color:var(--ops-text-2)!important;font-size:12px!important}
+body.admin-view.admin-view #modal code{font-family:var(--ops-mono);font-size:11.5px;color:var(--ops-accent)}
+body.admin-view.admin-view #modal input:not([type=checkbox]):not([type=radio]),
+body.admin-view.admin-view #modal select,body.admin-view.admin-view #modal textarea{
+  min-height:33px!important;height:33px!important;padding:0 9px!important;background:var(--ops-bg)!important;
+  color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;border-radius:6px!important;
+  font:12.5px var(--ops-sans)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal textarea{height:auto!important;min-height:84px!important;padding:7px 9px!important;line-height:1.6!important}
+body.admin-view.admin-view #modal input:not([type=checkbox]):not([type=radio]):focus,
+body.admin-view.admin-view #modal select:focus,body.admin-view.admin-view #modal textarea:focus{
+  border-color:var(--ops-accent)!important;box-shadow:0 0 0 2px var(--ops-accent-soft)!important;outline:none!important;
+}
+body.admin-view.admin-view #modal select{
+  appearance:none!important;-webkit-appearance:none!important;padding:0 26px 0 9px!important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ops-text-2) 50%),linear-gradient(135deg,var(--ops-text-2) 50%,transparent 50%)!important;
+  background-position:calc(100% - 14px) calc(50% - 2px),calc(100% - 9px) calc(50% - 2px)!important;
+  background-size:5px 5px,5px 5px!important;background-repeat:no-repeat!important;background-color:var(--ops-bg)!important;
+}
+body.admin-view.admin-view #modal button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+  height:auto!important;min-height:32px!important;padding:0 12px!important;border-radius:6px!important;
+  font:600 12px/1 var(--ops-sans)!important;cursor:pointer!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal button:not(.secondary):not(.icon-button){
+  background:var(--ops-accent)!important;color:#04211d!important;border:1px solid transparent!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal button:not(.secondary):not(.icon-button):hover{background:var(--ops-accent)!important;filter:brightness(1.07)}
+body.admin-view.admin-view #modal button.secondary{
+  background:var(--ops-panel-2)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal button.secondary:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view #modal button.danger{background:var(--ops-bad-soft)!important;color:#f87171!important;border-color:rgba(239,68,68,.3)!important}
+html[data-theme=light] body.admin-view.admin-view #modal button.danger{color:#b91c1c!important}
+body.admin-view.admin-view #modal button.icon-button{
+  width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;
+  background:transparent!important;border:1px solid transparent!important;color:var(--ops-text-2)!important;
+}
+body.admin-view.admin-view #modal button.icon-button:hover{background:var(--ops-panel-3)!important;color:var(--ops-text)!important}
+body.admin-view.admin-view #modal .row,
+body.admin-view.admin-view #modal .bar:not(.form-actions){
+  padding:8px 12px!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important;
+  background:var(--ops-panel-2)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal label.row,
+body.admin-view.admin-view #modal label.toggle-label{
+  display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;
+  padding:9px 12px!important;border:1px solid var(--ops-line-soft)!important;border-radius:8px!important;
+  background:var(--ops-panel-2)!important;box-shadow:none!important;color:var(--ops-text)!important;font-size:12.5px!important;
+}
+body.admin-view.admin-view #modal label.row input[type=checkbox],
+body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]{
+  appearance:none!important;-webkit-appearance:none!important;position:relative!important;order:2!important;
+  flex:0 0 36px!important;width:36px!important;height:20px!important;min-height:0!important;padding:0!important;margin:0!important;
+  border-radius:99px!important;background:var(--ops-panel-3)!important;border:1px solid var(--ops-line)!important;
+  box-shadow:none!important;cursor:pointer!important;
+}
+body.admin-view.admin-view #modal label.row input[type=checkbox]::before,
+body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]::before{
+  content:'';position:absolute;left:2px;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;
+  background:#8ba0b6;box-shadow:none;transition:transform .15s,background .15s;
+}
+body.admin-view.admin-view #modal label.row input[type=checkbox]:checked,
+body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]:checked{
+  background:var(--ops-accent-soft)!important;border-color:var(--ops-accent)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal label.row input[type=checkbox]:checked::before,
+body.admin-view.admin-view #modal label.toggle-label input[type=checkbox]:checked::before{transform:translate(15px,-50%)!important;background:var(--ops-accent)!important}
+body.admin-view.admin-view #modal .form-actions{
+  margin-top:10px!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #modal .form-actions button{height:auto!important;min-height:31px!important;padding:0 13px!important}
+
+/* 实时日志 #logs */
+body.admin-view.admin-view #logs{
+  background:var(--ops-panel)!important;color:var(--ops-text)!important;border:1px solid var(--ops-line)!important;
+  border-radius:12px!important;box-shadow:0 24px 64px rgba(0,0,0,.55)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body.admin-view.admin-view #logs::backdrop{background:rgba(2,6,10,.62)!important;backdrop-filter:blur(3px)!important;-webkit-backdrop-filter:blur(3px)!important}
+body.admin-view.admin-view #logs .log-tabs{
+  display:flex!important;gap:6px!important;align-items:center!important;position:relative!important;
+  background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;
+}
+body.admin-view.admin-view #logs .log-entry{
+  display:block!important;padding:9px 0!important;border-bottom:1px solid var(--ops-line-soft)!important;
+  font-size:11.5px!important;color:var(--ops-text-2)!important;overflow-wrap:anywhere;background:transparent!important;
+}
+body.admin-view.admin-view #logs .fm-pop{
+  width:auto!important;min-width:150px!important;top:36px!important;left:0!important;right:auto!important;padding:4px!important;
+  background:var(--ops-panel-2)!important;border:1px solid var(--ops-line)!important;border-radius:8px!important;
+  box-shadow:0 16px 40px rgba(0,0,0,.5)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body.admin-view.admin-view #logs .fm-pop button{
+  height:auto!important;min-height:29px!important;padding:0 9px!important;border-radius:5px!important;
+  background:transparent!important;border:0!important;color:var(--ops-text)!important;font:500 12px var(--ops-sans)!important;box-shadow:none!important;
+}
+body.admin-view.admin-view #logs .fm-pop button:hover{background:var(--ops-panel-3)!important}
+body.admin-view.admin-view #logs .fm-pop button[aria-selected=true]{background:var(--ops-accent-soft)!important;color:var(--ops-accent)!important;font-weight:600!important}
+body.admin-view.admin-view #logs .fm-menu summary{
+  width:30px!important;height:30px!important;min-height:30px!important;max-height:30px!important;flex:0 0 30px!important;
+  border-radius:6px!important;color:var(--ops-text-2)!important;background:transparent!important;font-size:15px!important;
+}
+body.admin-view.admin-view #logs .log-actions button.icon-button{
+  width:30px!important;height:30px!important;min-height:30px!important;padding:0!important;border-radius:6px!important;
+  background:transparent!important;border:1px solid transparent!important;color:var(--ops-text-2)!important;
+}
+body.admin-view.admin-view #logs .log-actions button.icon-button:hover{background:var(--ops-panel-3)!important;color:var(--ops-text)!important}
+
+/* —— 响应式 —— */
+@media(max-width:1100px){
+  body.admin-view.admin-view .adm-cols,body.admin-view.admin-view .ops-grid,body.admin-view.admin-view .ops-grid.wide-left,body.admin-view.admin-view .ops-grid.three{grid-template-columns:1fr}
+  body.admin-view.admin-view .adm-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:999px){
+  body.admin-view.admin-view main,body.admin-view.admin-view.drawer-open main,body.admin-view.admin-view:not(.drawer-open) main{margin:0!important;padding:14px 12px 48px!important;max-width:none!important}
+  body.admin-view.admin-view #drawer{top:52px!important;z-index:45!important;box-shadow:16px 0 44px rgba(0,0,0,.5)!important}
+  body.admin-view.admin-view header{padding:0 10px!important}
+}
+@media(max-width:600px){
+  body.admin-view.admin-view header{height:50px!important;min-height:50px!important;padding:0 8px!important}
+  body.admin-view.admin-view #drawer{top:50px!important}
+  body.admin-view.admin-view main,body.admin-view.admin-view.drawer-open main{padding:12px 10px 44px!important}
+  body.admin-view.admin-view .adm-page-head{gap:10px;margin-bottom:12px!important}
+  body.admin-view.admin-view .adm-page-head h1{font-size:18px!important}
+  body.admin-view.admin-view .adm-head-actions{width:100%}
+  body.admin-view.admin-view .adm-head-actions button,body.admin-view.admin-view .adm-head-actions select{flex:1 1 auto;justify-content:center}
+  body.admin-view.admin-view .adm-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+  body.admin-view.admin-view .adm-stat{padding:10px!important;gap:8px}
+  body.admin-view.admin-view .adm-stat strong{font-size:16px!important}
+  body.admin-view.admin-view .ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  body.admin-view.admin-view .ops-metric{padding:9px 10px}
+  body.admin-view.admin-view .ops-metric-value{font-size:17px}
+  body.admin-view.admin-view .adm-row{padding:8px 10px!important;gap:8px}
+  body.admin-view.admin-view .adm-card-head{padding:7px 10px!important}
+  body.admin-view.admin-view .adm-card-body{padding:10px!important}
+  body.admin-view.admin-view .ops-table th,body.admin-view.admin-view .ops-table td{padding:7px 10px}
+  body.admin-view.admin-view .admin-section form label.row{flex-wrap:wrap;gap:8px!important}
+  body.admin-view.admin-view .admin-section form label.row input:not([type=checkbox]):not([type=button]){width:100%;flex:1 1 100%}
+  body.admin-view.admin-view #modal .fm-form{grid-template-columns:1fr}
+  body.admin-view.admin-view .ops-banner{flex-direction:column;gap:4px}
+}
+/* ===== ops-console:end ===== */
 </style>
 </head><body><header><button class="logo" title="返回主页" onclick="token?browseRoot():login()">MACA</button><nav id="nav"></nav></header><main id="app"></main><dialog id="modal"></dialog><dialog id="logs" aria-label="实时日志"><div class="log-toolbar"><div class="log-tabs"></div><div class="log-actions"><button class="secondary icon-button " title="清空日志" aria-label="清空日志" onclick="run(clearLogs)()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button><button class="secondary icon-button " title="关闭" aria-label="关闭" onclick="closeLogs()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><p id="log-status"></p><div id="log-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div><script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -933,10 +1723,8 @@ function themeIcon(){return document.documentElement.dataset.theme==='light'?'<s
 function toggleTheme(){const r=document.documentElement;r.dataset.theme=r.dataset.theme==='light'?'dark':'light';localStorage.setItem('go-emby-theme',r.dataset.theme);nav()}
 function initTheme(){const r=document.documentElement;r.dataset.theme=localStorage.getItem('go-emby-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}
 initTheme();
-function nav(){document.body.classList.toggle('admin-view',view==='admin');document.body.classList.remove('drawer-open');const n=$('#nav');if(!n)return;n.innerHTML=`${token&&view==='admin'?'<button class="secondary icon-button" title="实时日志" aria-label="实时日志" onclick="showLogs()"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg></button>':''}${token?`<details class="user-menu"><summary class="icon-button" title="${esc(user?.Name||'用户')}" aria-label="用户菜单"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary><div><button onclick="browseRoot()">影库</button>${user?.Policy?.IsAdministrator?'<button onclick="admin()">后台管理</button>':''}<button onclick="password()">修改密码</button><button onclick="logout()">退出登录</button></div></details>`:''}<button class="secondary icon-button" title="切换明暗模式" aria-label="切换明暗模式" onclick="toggleTheme()">${themeIcon()}</button>`;$('#hamburger')?.remove();$('#drawer')?.remove();if(view==='admin'&&user?.Policy?.IsAdministrator){const I=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons[k]||''}</svg>`;document.querySelector('header').insertAdjacentHTML('afterbegin','<button id="hamburger" aria-label="展开功能菜单" aria-expanded="false"><span></span><span></span><span></span></button>');document.body.insertAdjacentHTML('beforeend',`<aside id="drawer" aria-label="后台导航"><div class="adm-brand"><span class="adm-brand-logo">M</span><div><strong>Go Emby</strong><small>管理后台</small></div></div><p class="adm-side-label">总览</p><button data-section="6" onclick="adminSection(6)">${I('overview')}<span>概览</span></button><p class="adm-side-label">内容</p><button data-section="0" onclick="adminSection(0)">${I('library')}<span>媒体库</span></button><a class="adm-nav-link" href="/files/">${I('folder')}<span>文件管理</span></a><button data-section="2" onclick="adminSection(2)">${I('sort')}<span>媒体库排序</span></button><p class="adm-side-label">系统</p><button data-section="1" onclick="adminSection(1)">${I('user')}<span>用户</span></button><button data-section="3" onclick="adminSection(3)">${I('info')}<span>媒体信息</span></button><button data-section="4" onclick="adminSection(4)">${I('spark')}<span>增强功能</span></button><button data-section="5" onclick="adminSection(5)">${I('key')}<span>API 密钥</span></button><a class="adm-nav-link" href="/member" target="_blank" rel="noopener">${I('user')}<span>会员中心</span></a><div class="adm-side-foot"><button onclick="browseRoot()">${I('back')}<span>返回影库</span></button></div></aside>`);$('#hamburger').onclick=()=>{const open=document.body.classList.toggle('drawer-open');$('#hamburger').setAttribute('aria-expanded',open)};if(window.innerWidth>=1000){document.body.classList.add('drawer-open');$('#hamburger').setAttribute('aria-expanded','true')}}}
-
-function adminSection(n){document.querySelectorAll('.admin-section').forEach((x,i)=>x.hidden=i!==n);document.querySelectorAll('#drawer [data-section]').forEach(b=>{if(Number(b.dataset.section)===n)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(window.innerWidth<1000){document.body.classList.remove('drawer-open');$('#hamburger')?.setAttribute('aria-expanded','false')}if(n===3)run(loadMediaSettings)();if(n===4)run(loadEnhancements)();if(n===5)run(loadKeys)();if(n===6)run(overviewPage)()}
-
+function nav(){document.body.classList.toggle('admin-view',view==='admin');document.body.classList.remove('drawer-open');const n=$('#nav');if(!n)return;n.innerHTML=`${token&&view==='admin'?'<button class="secondary icon-button" title="实时日志" aria-label="实时日志" onclick="showLogs()"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg></button>':''}${token?`<details class="user-menu"><summary class="icon-button" title="${esc(user?.Name||'用户')}" aria-label="用户菜单"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary><div><button onclick="browseRoot()">影库</button>${user?.Policy?.IsAdministrator?'<button onclick="admin()">后台管理</button>':''}<button onclick="password()">修改密码</button><button onclick="logout()">退出登录</button></div></details>`:''}<button class="secondary icon-button" title="切换明暗模式" aria-label="切换明暗模式" onclick="toggleTheme()">${themeIcon()}</button>`;$('#hamburger')?.remove();$('#drawer')?.remove();if(view==='admin'&&user?.Policy?.IsAdministrator){const I=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons[k]||''}</svg>`;document.querySelector('header').insertAdjacentHTML('afterbegin','<button id="hamburger" aria-label="展开功能菜单" aria-expanded="false"><span></span><span></span><span></span></button>');document.body.insertAdjacentHTML('beforeend',`<aside id="drawer" aria-label="后台导航"><div class="adm-brand"><span class="adm-brand-logo">M</span><div><strong>Go Emby</strong><small>OPS Console</small></div></div><p class="adm-side-label">总览</p><button data-section="6" onclick="adminSection(6)">${I('overview')}<span>运维总览</span></button><button data-section="7" onclick="adminSection(7)">${I('cpu')}<span>系统监控</span></button><button data-section="8" onclick="adminSection(8)">${I('activity')}<span>播放中心</span></button><p class="adm-side-label">内容</p><button data-section="0" onclick="adminSection(0)">${I('library')}<span>媒体库</span></button><a class="adm-nav-link" href="/files/">${I('folder')}<span>文件管理</span></a><button data-section="2" onclick="adminSection(2)">${I('sort')}<span>媒体库排序</span></button><p class="adm-side-label">任务</p><button data-section="9" onclick="adminSection(9)">${I('log')}<span>任务与日志</span></button><p class="adm-side-label">会员</p><button data-section="1" onclick="adminSection(1)">${I('user')}<span>用户</span></button><button data-section="10" onclick="adminSection(10)">${I('site')}<span>站点与会员设置</span></button><a class="adm-nav-link" href="/member" target="_blank" rel="noopener">${I('user')}<span>会员中心</span></a><p class="adm-side-label">系统</p><button data-section="3" onclick="adminSection(3)">${I('info')}<span>媒体信息</span></button><button data-section="4" onclick="adminSection(4)">${I('spark')}<span>增强功能</span></button><button data-section="5" onclick="adminSection(5)">${I('key')}<span>API 密钥</span></button><div class="adm-side-foot"><button onclick="browseRoot()">${I('back')}<span>返回影库</span></button></div></aside>`);$('#hamburger').onclick=()=>{const open=document.body.classList.toggle('drawer-open');$('#hamburger').setAttribute('aria-expanded',open)};if(window.innerWidth>=1000){document.body.classList.add('drawer-open');$('#hamburger').setAttribute('aria-expanded','true')}}}
+function adminSection(n){document.querySelectorAll('.admin-section').forEach((x,i)=>x.hidden=i!==n);document.querySelectorAll('#drawer [data-section]').forEach(b=>{if(Number(b.dataset.section)===n)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(window.innerWidth<1000){document.body.classList.remove('drawer-open');$('#hamburger')?.setAttribute('aria-expanded','false')}if(n===3)run(loadMediaSettings)();if(n===4)run(loadEnhancements)();if(n===5)run(loadKeys)();if(n===6)run(overviewPage)();if(n===7)run(systemMonitorPage)();if(n===8)run(playbackCenterPage)();if(n===9)run(taskCenterPage)();if(n===10)run(siteSettingsPage)();opsScheduleRefresh()}
 function login(){view="login";nav();$('#app').innerHTML=`<section class="v5-login-page"><div class="v5-login-card"><div class="v5-login-mark">MACA</div><form id="login" class="v5-login-form"><input name="username" autocomplete="username" placeholder="用户名" aria-label="用户名" required><input name="pw" type="password" autocomplete="current-password" placeholder="密码" aria-label="密码" required><button class="v5-login-submit" aria-label="登录">登录</button></form></div></section>`;$('#login').onsubmit=run(async e=>{e.preventDefault();const f=new FormData(e.target),b=await api('/emby/Users/AuthenticateByName','POST',{Username:f.get('username'),Pw:f.get('pw')});token=b.AccessToken;user=b.User;sessionStorage.token=token;sessionStorage.user=JSON.stringify(user);nav();browseRoot()})}
 async function logout(){await stop();try{await api('/Sessions/Logout','POST',{})}catch{}token='';user=null;sessionStorage.clear();login()}
 async function browseRoot(){page=0;parent='';term='';await browse()}
@@ -1477,7 +2265,11 @@ async function legacyAdmin(){
   <div class="adm-page-head"><div><h1>API 密钥</h1><p>用于第三方客户端或脚本调用本服务接口。</p></div><div class="adm-head-actions"><button class="adm-btn-primary" onclick="createKey()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.plus}</svg><span>新建密钥</span></button></div></div>
   <div class="adm-card"><div id="api-keys" class="adm-list"></div></div>
  </section>
- <section class="panel admin-section" data-sec="6" hidden></section>`;
+ <section class="panel admin-section" data-sec="6" hidden></section>
+  <section class="panel admin-section" data-sec="7" hidden></section>
+  <section class="panel admin-section" data-sec="8" hidden></section>
+  <section class="panel admin-section" data-sec="9" hidden></section>
+  <section class="panel admin-section" data-sec="10" hidden></section>`;
 function bind(sel,fn){document.querySelectorAll(sel).forEach(b=>b.onclick=run(()=>fn(b)))}
 if($('#chooseDir'))$('#chooseDir').onclick=run(()=>chooseDirectory());
 if($('#addlib'))$('#addlib').onsubmit=run(async e=>{e.preventDefault();const f=new FormData(e.target);if(!f.get('path'))throw Error('请选择目录');await api('/admin/libraries','POST',{Name:f.get('name'),Path:f.get('path'),Kind:f.get('kind')});await admin();toast('媒体库已添加，后台扫描中')});
@@ -1505,7 +2297,7 @@ box.querySelectorAll('.drag-handle').forEach(h=>{h.onpointerdown=e=>{if(e.button
 window.addEventListener('unhandledrejection',e=>{toast(e.reason?.message||'请求失败');e.preventDefault()});if(token&&user){nav();if(location.hash==='#admin'&&user.Policy?.IsAdministrator)setTimeout(()=>admin(),0);else browseRoot()}else login();
 
 let fmLibrary='',fmUsers=[],fmSort='recent',fmTimer,fmScanSignature='';
-const fmIcons={library:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M3 9h5M3 15h5M16 4v16M16 9h5M16 15h5"/>',folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',overview:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',sort:'<path d="M4 6h16M4 12h11M4 18h7"/><path d="M17 13l3 3-3 3"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',film:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7Z"/>',back:'<path d="M15 5l-7 7 7 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',pause:'<path d="M8 5v14M16 5v14"/>',play:'<path d="M8 5l11 7-11 7Z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M6.5 8a7 7 0 0 1 12-1L20 12M4 12l1.5 5a7 7 0 0 0 12-1"/>'};
+const fmIcons={library:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M3 9h5M3 15h5M16 4v16M16 9h5M16 15h5"/>',folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',overview:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',sort:'<path d="M4 6h16M4 12h11M4 18h7"/><path d="M17 13l3 3-3 3"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',film:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7Z"/>',back:'<path d="M15 5l-7 7 7 7"/>',plus:'<path d="M12 5v14M5 12h14"/>',pause:'<path d="M8 5v14M16 5v14"/>',play:'<path d="M8 5l11 7-11 7Z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5M6.5 8a7 7 0 0 1 12-1L20 12M4 12l1.5 5a7 7 0 0 0 12-1"/>',cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',log:'<path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/>',site:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',task:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>'};
 function fmIcon(n){return `<span class="fm-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons[n]}</svg></span>`}
 function fmMenu(buttons){return `<details class="fm-menu"><summary aria-label="更多操作">⋯</summary><div class="fm-pop">${buttons}</div></details>`}
 function fmButton(label,action,danger=false){return `<button class="${danger?'danger':''}" onclick="run(async()=>{${action}})()">${label}</button>`}
@@ -1564,6 +2356,285 @@ async function overviewPage(){
  </div>`;
 }
 
+/* ===== ops-pages:start ===== */
+let opsTimer,opsRefreshing=false;
+function opsScheduleRefresh(delay=5000){clearTimeout(opsTimer);opsTimer=setTimeout(opsAutoRefresh,delay)}
+async function opsAutoRefresh(){
+  if(view!=='admin')return;
+  const secs=document.querySelectorAll('.admin-section');
+  const n=[7,8,9].find(i=>secs[i]&&!secs[i].hidden);
+  if(n!==undefined&&!opsRefreshing&&!$('#modal').open&&!$('#logs').open&&!document.querySelector('#fm-picker[open]')){
+    opsRefreshing=true;
+    try{await ({7:systemMonitorPage,8:playbackCenterPage,9:taskCenterPage})[n]()}catch(e){}
+    opsRefreshing=false;
+  }
+  opsScheduleRefresh(5000);
+}
+function opsBytes(n){n=Number(n)||0;if(!n)return '0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return (i&&n<100?n.toFixed(1):Math.round(n))+' '+u[i]}
+function opsDate(v){if(!v)return null;if(typeof v==='number')return new Date(v>1e12?v:v*1000);const d=new Date(v);return isNaN(d.getTime())?null:d}
+function opsTime(v){const d=opsDate(v);if(!d)return '—';const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`}
+function opsAgo(v){const d=opsDate(v);if(!d)return '—';const s=Math.max(0,Math.floor((Date.now()-d.getTime())/1000));return s<60?s+' 秒前':s<3600?Math.floor(s/60)+' 分钟前':s<86400?Math.floor(s/3600)+' 小时前':Math.floor(s/86400)+' 天前'}
+function opsDur(s){s=Math.max(0,Math.floor(Number(s)||0));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?`${d} 天 ${h} 时`:h?`${h} 时 ${m} 分`:m?`${m} 分 ${x} 秒`:`${x} 秒`}
+function opsMeter(pct,cls=''){const v=Math.max(0,Math.min(100,Number(pct)||0));return `<div class="ops-meter ${cls}"><i style="width:${v}%"></i></div>`}
+function opsPctCls(v){v=Number(v)||0;return v>=90?'bad':v>=75?'warn':''}
+function opsMetric(label,value,sub='',pct=null,cls=''){return `<div class="ops-metric"><span class="ops-metric-label">${label}</span><div class="ops-metric-value">${value}</div>${pct==null?'':opsMeter(pct,cls)}${sub?`<span class="ops-metric-sub">${sub}</span>`:''}</div>`}
+function opsChip(text,cls=''){return `<span class="adm-chip ${cls}">${esc(text)}</span>`}
+function opsEmptyRow(cols,text){return `<tr><td colspan="${cols}"><div class="ops-empty">${esc(text)}</div></td></tr>`}
+function opsErrList(errs,empty='暂无错误记录'){
+  if(!errs||!errs.length)return `<div class="ops-empty">${esc(empty)}</div>`;
+  return `<div class="ops-err-list">${errs.map(e=>`<div class="ops-err"><strong>${esc(e.Name||'错误')}</strong>${e.Error?`<em>${esc(e.Error)}</em>`:''}${e.Current?`<span>${esc(e.Current)}</span>`:''}<small>${esc([e.IP,e.Client,opsTime(e.Started)].filter(Boolean).join(' · '))}</small></div>`).join('')}</div>`;
+}
+function opsLoading(text='正在读取数据…'){return `<div class="ops-loading"><span class="ops-spin"></span>${esc(text)}</div>`}
+function opsKind(k){return ({Movie:'电影',Series:'剧集',Episode:'单集',Video:'视频',MusicVideo:'MV',Audio:'音频',BoxSet:'合集'})[k]||k||'媒体'}
+function opsPlayState(t,text){
+  const st=t.State||'';
+  if(['running','indexing','cleaning','counting'].includes(st))return `<span class="ops-state"><i class="ops-dot blue live"></i>${esc(text||t.StateText||st)}</span>`;
+  const cls=st==='complete'?'ok':st==='error'?'bad':st==='paused'?'warn':st==='waiting'?'warn':'off';
+  return `<span class="ops-state"><i class="ops-dot ${cls}"></i>${esc(text||t.StateText||st)}</span>`;
+}
+
+async function systemMonitorPage(){
+  const sec=document.querySelectorAll('.admin-section')[7];if(!sec||sec.hidden)return;
+  if(!sec.dataset.ready)sec.innerHTML=opsLoading('正在读取系统状态…');
+  const d=await api('/admin/system');if(view!=='admin'||sec.hidden)return;
+  const s=d.Service||{},c=d.CPU||{},m=d.Memory||{},k=d.Disk||{},db=d.Database||{},a=d.Activity||{},site=d.Site||{},ct=d.Counts||{},mem=d.Member||{};
+  const dbCls=db.Status==='ok'?'ok':db.Status==='degraded'?'warn':'bad';
+  const dbText=db.Status==='ok'?'正常':db.Status==='degraded'?'延迟偏高':'异常';
+  sec.dataset.ready='1';
+  sec.innerHTML=`<div class="adm-page-head"><div><h1>系统监控</h1><p>实时查看服务进程、主机资源与数据库状态，每 5 秒自动刷新。</p></div><div class="adm-head-actions"><span class="ops-live"><i class="ops-dot ok live"></i>LIVE</span><button class="secondary" onclick="run(systemMonitorPage)()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.refresh}</svg><span>刷新</span></button></div></div>
+  ${d.ScanPaused?'<div class="ops-banner"><strong>PAUSED</strong><p>扫描与刷新任务当前已暂停，可在「任务与日志」中恢复。</p></div>':''}
+  <div class="ops-metrics">
+   ${opsMetric('CPU 使用率',`${Number(c.Percent)||0}%`,`进程 ${Number(c.ProcessPercent)||0}% · ${Number(c.Cores)||0} 核${c.Load?' · 负载 '+esc(c.Load):''}`,c.Percent,opsPctCls(c.Percent))}
+   ${opsMetric('内存使用率',`${Number(m.Percent)||0}%`,`已用 ${opsBytes(m.UsedBytes)} / ${opsBytes(m.TotalBytes)} · 进程 RSS ${opsBytes(m.ProcessRSSBytes)}`,m.Percent,opsPctCls(m.Percent))}
+   ${opsMetric('磁盘使用率',k.Available?`${Number(k.Percent)||0}%`:'—',k.Available?`<code>${esc(k.Path||'')}</code> 已用 ${opsBytes(k.UsedBytes)} / ${opsBytes(k.TotalBytes)} · 可用 ${opsBytes(k.FreeBytes)}`:'未检测到可用挂载点',k.Available?k.Percent:null,opsPctCls(k.Percent))}
+   ${opsMetric('数据库',`<span class="ops-state"><i class="ops-dot ${dbCls}"></i>${dbText}</span>`,`延迟 ${db.LatencyMs??0} ms · ${opsBytes(db.SizeBytes)}${db.Error?' · '+esc(db.Error):''}`)}
+   ${opsMetric('运行时长',opsDur(s.UptimeSeconds),`启动于 ${opsTime(s.StartedAt)}`)}
+   ${opsMetric('Goroutines',String(s.Goroutines??0),`PID ${s.PID??'—'} · ${esc(s.GoVersion||'')}`)}
+  </div>
+  <div class="ops-grid wide-left">
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.cpu}</svg>服务进程</div><span class="ops-live">PID ${s.PID??'—'}</span></div>
+    <div class="ops-table-wrap"><table class="ops-table">
+     <thead><tr><th>指标</th><th class="right">数值</th></tr></thead>
+     <tbody>
+      <tr><td>进程 PID</td><td class="right ops-mono">${s.PID??'—'}</td></tr>
+      <tr><td>Go 运行时</td><td class="right ops-mono">${esc(s.GoVersion||'—')}</td></tr>
+      <tr><td>CPU 核数</td><td class="right ops-mono">${s.NumCPU??'—'}</td></tr>
+      <tr><td>Goroutine 数量</td><td class="right ops-mono">${s.Goroutines??'—'}</td></tr>
+      <tr><td>堆内存（已分配 / 系统）</td><td class="right ops-mono">${opsBytes(s.HeapAllocBytes)} / ${opsBytes(s.HeapSysBytes)}</td></tr>
+      <tr><td>进程 RSS</td><td class="right ops-mono">${opsBytes(s.ProcessRSSBytes)}</td></tr>
+      <tr><td>GC 次数</td><td class="right ops-mono">${s.GCCount??0}</td></tr>
+      <tr><td>启动时间</td><td class="right ops-mono">${opsTime(s.StartedAt)}</td></tr>
+      <tr><td>服务端时间</td><td class="right ops-mono">${opsTime(d.ServerTime)}</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.activity}</svg>活动摘要</div><span class="ops-live">${esc(opsTime(d.ServerTime))}</span></div>
+     <div class="adm-card-body">
+      <div class="ops-pill-row">
+       ${opsChip(`在线播放 ${a.OnlinePlayback??0}`,a.OnlinePlayback?'blue':'off')}
+       ${opsChip(`正在扫描 ${a.RunningScans??0}`,a.RunningScans?'blue':'off')}
+       ${opsChip(`等待扫描 ${a.WaitingScans??0}`,a.WaitingScans?'warn':'off')}
+       ${opsChip(`媒体信息提取 ${a.ProbeRunning??0}`,a.ProbeRunning?'blue':'off')}
+       ${opsChip(`等待提取 ${a.ProbeWaiting??0}`,a.ProbeWaiting?'warn':'off')}
+       ${opsChip(`错误 ${a.Errors??0}`,a.Errors?'bad':'ok')}
+      </div>
+      <div class="ops-divider" style="margin:12px 0"></div>
+      <div class="ops-pill-row">
+       ${opsChip(`媒体条目 ${ct.Items??0}`,'')}
+       ${opsChip(`媒体库 ${ct.Libraries??0}`,'')}
+       ${opsChip(`用户 ${ct.Users??0}`,'')}
+       ${opsChip(`会员中心 ${mem.Enabled?'已启用':'未启用'}`,mem.Enabled?'ok':'off')}
+       ${opsChip(`扫描任务 ${d.ScanPaused?'已暂停':'正常'}`,d.ScanPaused?'warn':'ok')}
+      </div>
+     </div>
+    </div>
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.site}</svg>站点信息</div><button class="adm-link" onclick="adminSection(10)">设置 →</button></div>
+     <div class="adm-card-body">
+      <table class="ops-table" style="min-width:0"><tbody>
+       <tr><td>站点名称</td><td class="right strong">${esc(site.ServerName||'未设置')}</td></tr>
+       <tr><td>公开地址</td><td class="right ops-mono">${site.PublicURL?esc(site.PublicURL):'未设置'}</td></tr>
+      </tbody></table>
+      ${site.Notice?`<p class="ops-note">站点公告</p><div class="ops-banner" style="margin:6px 0 0"><p>${esc(site.Notice)}</p></div>`:'<p class="ops-note">尚未设置站点公告。</p>'}
+     </div>
+    </div>
+   </div>
+  </div>`;
+}
+
+async function playbackCenterPage(){
+  const sec=document.querySelectorAll('.admin-section')[8];if(!sec||sec.hidden)return;
+  if(!sec.dataset.ready)sec.innerHTML=opsLoading('正在读取播放会话…');
+  const d=await api('/admin/playback');if(view!=='admin'||sec.hidden)return;
+  const sm=d.Summary||{},sessions=d.Sessions||[],recent=d.Recent||[],errs=d.Errors||[],lease=Number(d.LeaseSeconds)||180;
+  const pos=t=>{const s=Math.floor((Number(t)||0)/1e7);return s>0?gpFmt(s):'00:00'};
+  sec.dataset.ready='1';
+  sec.innerHTML=`<div class="adm-page-head"><div><h1>播放中心</h1><p>查看在线播放会话、租约心跳与最近续播记录，每 5 秒自动刷新。</p></div><div class="adm-head-actions"><span class="ops-live"><i class="ops-dot ok live"></i>LIVE</span><button class="secondary" onclick="run(playbackCenterPage)()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.refresh}</svg><span>刷新</span></button></div></div>
+  <div class="ops-metrics">
+   ${opsMetric('活跃会话',String(sm.ActiveSessions??0),`租约窗口 ${lease} 秒`)}
+   ${opsMetric('播放中用户',String(sm.UsersPlaying??0),'最近 90 秒内有心跳')}
+   ${opsMetric('继续观看',String(sm.ResumeCount??0),'续播记录总数')}
+   ${opsMetric('已看完条目',String(sm.WatchedCount??0),'播放进度已标记完成')}
+   ${opsMetric('看到一半',String(sm.InProgressCount??0),'有进度且未看完')}
+  </div>
+  <div class="adm-card" style="margin-bottom:14px">
+   <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.play}</svg>活跃会话</div><span class="ops-live">最近 ${lease} 秒内有上报</span></div>
+   <div class="ops-table-wrap"><table class="ops-table">
+    <thead><tr><th>用户 / 设备</th><th>媒体</th><th>进度</th><th class="right">最近心跳</th><th>租约</th><th>状态</th></tr></thead>
+    <tbody>${sessions.length?sessions.map(x=>{const left=Math.max(0,Number(x.LeaseRemaining)||0),lp=Math.max(0,Math.min(100,left/lease*100));return `<tr>
+     <td class="strong">${esc(x.UserName||'—')}<span class="ops-sub">${esc(x.Device||'未知设备')}</span></td>
+     <td class="strong">${esc(x.ItemName||'—')}<span class="ops-sub">${esc(opsKind(x.Kind))}${x.Played?' · 已看完':''}</span></td>
+     <td class="ops-mono">${pos(x.Position)}</td>
+     <td class="right ops-mono">${Number(x.IdleSeconds)||0} 秒前</td>
+     <td><div class="ops-progress">${opsMeter(lp,left<=30?'warn':'blue')}<span>${left}s</span></div></td>
+     <td>${x.State==='playing'?`<span class="ops-state"><i class="ops-dot ok live"></i>播放中</span>`:`<span class="ops-state"><i class="ops-dot warn"></i>空闲</span>`}</td>
+    </tr>`}).join(''):opsEmptyRow(6,'当前没有活跃播放会话')}</tbody>
+   </table></div>
+  </div>
+  <div class="ops-grid wide-left">
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.clock}</svg>最近续播记录</div><span class="ops-live">最近 ${recent.length} 条</span></div>
+    <div class="ops-table-wrap"><table class="ops-table">
+     <thead><tr><th>用户</th><th>媒体</th><th>进度</th><th class="right">更新时间</th></tr></thead>
+     <tbody>${recent.length?recent.map(x=>`<tr>
+      <td class="strong">${esc(x.UserName||'—')}</td>
+      <td class="strong">${esc(x.ItemName||'—')}<span class="ops-sub">${esc(opsKind(x.Kind))}${x.Played?' · 已看完':''}</span></td>
+      <td class="ops-mono">${pos(x.Position)}</td>
+      <td class="right ops-mono nowrap" title="${esc(opsTime(x.Updated))}">${esc(opsAgo(x.Updated))}</td>
+     </tr>`).join(''):opsEmptyRow(4,'暂无续播记录')}</tbody>
+    </table></div>
+   </div>
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>最近播放错误</div></div>
+    ${opsErrList(errs,'近期没有播放错误')}
+   </div>
+  </div>`;
+}
+
+async function taskCenterPage(){
+  const sec=document.querySelectorAll('.admin-section')[9];if(!sec||sec.hidden)return;
+  if(!sec.dataset.ready)sec.innerHTML=opsLoading('正在读取任务队列…');
+  let logs=null;try{logs=await api('/admin/logs')}catch(e){}
+  const d=await api('/admin/tasks');if(view!=='admin'||sec.hidden)return;
+  const cnt=d.Counts||{},sc=d.Schedule||{},tasks=d.Tasks||[],backups=d.Backups||[],errs=d.Errors||[];
+  const recentLogs=((logs&&logs.Entries)||[]).filter(x=>!['proxy','redirect'].includes(x.Category)).slice(0,16);
+  const freq=s=>s.Frequency==='minutes'?`每 ${Number(s.Minutes)||60} 分钟`:s.Frequency==='weekly'?`每周${'日一二三四五六'[Number(s.Weekday)||0]}`:'每日';
+  const when=`${freq(sc)}${sc.Frequency==='minutes'?'':' '+(sc.Time||'03:00')+' UTC'}`;
+  sec.dataset.ready='1';
+  sec.innerHTML=`<div class="adm-page-head"><div><h1>任务与日志</h1><p>扫描刷新任务队列、定时计划、数据备份与近期日志，每 5 秒自动刷新。</p></div><div class="adm-head-actions">
+   <button class="secondary" onclick="showLogs()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.log}</svg><span>实时日志</span></button>
+   <button class="secondary" onclick="run(async()=>{await scheduleDialog()})()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.clock}</svg><span>修改计划</span></button>
+   <button class="secondary" onclick="run(scanAllMedia)()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.refresh}</svg><span>立即全量刷新</span></button>
+   ${d.Paused?`<button class="adm-btn-primary" onclick="run(async()=>{await controlScan(false);await taskCenterPage()})()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.play}</svg><span>恢复任务</span></button>`:`<button class="secondary" onclick="run(async()=>{await controlScan(true);await taskCenterPage()})()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.pause}</svg><span>暂停任务</span></button>`}
+  </div></div>
+  ${d.Paused?'<div class="ops-banner"><strong>PAUSED</strong><p>扫描与刷新任务当前已暂停，正在运行的任务会在安全点停止；恢复后从队列继续。</p></div>':''}
+  <div class="ops-metrics">
+   ${opsMetric('运行中',String(cnt.running??0),'正在处理的扫描与刷新')}
+   ${opsMetric('等待中',String(cnt.waiting??0),'排队等待并发名额')}
+   ${opsMetric('已完成',String(cnt.complete??0),'最近任务记录')}
+   ${opsMetric('失败',String(cnt.error??0),cnt.error?'可在下方错误列表查看':'暂无失败任务')}
+   ${opsMetric('已暂停',String(cnt.paused??0),d.Paused?'全部任务暂停中':'无暂停任务')}
+  </div>
+  <div class="adm-card" style="margin-bottom:14px">
+   <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.task}</svg>任务队列</div><span class="ops-live">最近 ${tasks.length} 条</span></div>
+   <div class="ops-table-wrap"><table class="ops-table">
+    <thead><tr><th>任务</th><th>类型</th><th>状态</th><th>进度</th><th class="right">耗时</th><th>错误</th></tr></thead>
+    <tbody>${tasks.length?tasks.map(t=>`<tr>
+     <td class="strong">${esc(t.Name||'任务')}<span class="ops-sub"><code>${esc(String(t.ID||'').slice(0,10)||'—')}</code>${t.Current?' · '+esc(t.Current):''}</span></td>
+     <td class="nowrap">${esc(logNames[t.Category]||t.Category||'—')}</td>
+     <td>${opsPlayState(t)}</td>
+     <td><div class="ops-progress">${opsMeter(t.Percent,t.State==='error'?'bad':t.State==='complete'?'':opsPctCls(t.Percent))}<span>${Number(t.Percent)||0}%</span></div>${t.Total?`<span class="ops-sub">${Number(t.Done)||0} / ${Number(t.Total)}</span>`:''}</td>
+     <td class="right ops-mono nowrap">${opsDur(t.Elapsed)}</td>
+     <td>${t.Error?`<span style="color:#f87171">${esc(t.Error)}</span>`:'<span class="ops-sub">—</span>'}</td>
+    </tr>`).join(''):opsEmptyRow(6,'暂无任务记录')}</tbody>
+   </table></div>
+  </div>
+  <div class="ops-grid wide-left">
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.log}</svg>近期日志</div><button class="adm-link" onclick="showLogs()">打开实时日志 →</button></div>
+    <div class="ops-table-wrap"><table class="ops-table">
+     <thead><tr><th>时间</th><th>类型</th><th>事件</th><th>状态</th></tr></thead>
+     <tbody>${recentLogs.length?recentLogs.map(x=>`<tr>
+      <td class="ops-mono nowrap">${esc(opsTime(x.Started))}</td>
+      <td class="nowrap">${esc(logNames[x.Category]||x.Category||'—')}</td>
+      <td class="strong">${esc(x.Name||'—')}${x.Error?`<span class="ops-sub" style="color:#f87171">${esc(x.Error)}</span>`:(x.Current?`<span class="ops-sub">${esc(x.Current)}</span>`:'')}</td>
+      <td class="nowrap">${esc(logStates[x.State]||x.State||'—')}</td>
+     </tr>`).join(''):opsEmptyRow(4,'暂无日志')}</tbody>
+    </table></div>
+   </div>
+   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.clock}</svg>定时扫描计划</div>${opsChip(sc.Enabled?'已启用':'已停用',sc.Enabled?'ok':'off')}</div>
+     <div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><tbody>
+      <tr><td>执行频率</td><td class="right strong">${esc(when)}</td></tr>
+      <tr><td>下次执行</td><td class="right ops-mono">${sc.Enabled&&sc.Next?opsTime(sc.Next):'—'}</td></tr>
+      <tr><td>当前状态</td><td class="right">${opsChip(d.Paused?'已暂停':'正常',d.Paused?'warn':'ok')}</td></tr>
+     </tbody></table></div>
+    </div>
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.film}</svg>数据备份</div><span class="ops-live">${esc(d.BackupDir||'')}</span></div>
+     ${backups.length?`<div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><thead><tr><th>文件</th><th class="right">大小</th><th class="right">时间</th></tr></thead><tbody>${backups.map(b=>`<tr><td class="ops-mono">${esc(b.Name)}</td><td class="right ops-mono nowrap">${opsBytes(b.Size)}</td><td class="right ops-mono nowrap">${esc(opsTime(b.Modified))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ops-empty">暂无备份文件</div>'}
+    </div>
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.bolt}</svg>错误记录</div><span class="ops-live">最近 ${errs.length} 条</span></div>
+     ${opsErrList(errs,'近期没有错误记录')}
+    </div>
+   </div>
+  </div>`;
+}
+
+async function siteSettingsPage(){
+  const sec=document.querySelectorAll('.admin-section')[10];if(!sec||sec.hidden)return;
+  if(!sec.dataset.ready)sec.innerHTML=opsLoading('正在读取站点设置…');
+  const d=await api('/admin/site');if(view!=='admin'||sec.hidden)return;
+  const regDisabled=!d.MemberCenter||!d.RegisterEnv;
+  sec.dataset.ready='1';
+  sec.innerHTML=`<div class="adm-page-head"><div><h1>站点与会员设置</h1><p>站点名称与公告会同步到首页、登录页与客户端公开信息；注册开关控制会员中心的自助注册。</p></div><div class="adm-head-actions"><button class="secondary" onclick="run(siteSettingsPage)()"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.refresh}</svg><span>刷新</span></button></div></div>
+  <div class="ops-grid wide-left">
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.site}</svg>站点设置</div><span class="ops-live">GET / PUT /admin/site</span></div>
+    <div class="adm-card-body">
+     <form id="ops-site-form" class="ops-form">
+      <label class="ops-field"><span>站点名称</span><input name="servername" required maxlength="128" autocomplete="off" value="${esc(d.ServerName||'')}" placeholder="例如：我的影库"><small>1–128 个字符，不能包含换行或尖括号；显示在浏览器标题、顶栏与客户端公开信息。</small></label>
+      <label class="ops-field"><span>站点公告</span><textarea name="notice" rows="5" maxlength="1000" placeholder="例如：今晚 23:00 进行维护，预计 10 分钟。">${esc(d.Notice||'')}</textarea><small>最多 1000 个字符，留空表示不显示公告；保存后立即生效。</small></label>
+      <div class="ops-divider"></div>
+      ${d.MemberCenter?`<label class="ops-toggle"><span><strong>开放自助注册</strong><small>关闭后仅管理员可创建用户；注册入口有频率限制。${d.RegisterEnv?'':' 环境变量 MEMBER_REGISTER 已关闭注册。'}</small></span><input type="checkbox" name="registeropen" role="switch" ${d.RegisterOpen?'checked':''} ${regDisabled?'disabled':''}></label>`:'<p class="ops-note">会员中心当前未启用，注册开关不可用。</p>'}
+      <div class="ops-actions-row"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.check}</svg><span>保存设置</span></button><span class="ops-live" id="ops-site-state"></span></div>
+     </form>
+    </div>
+   </div>
+   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>运行信息</div><span class="ops-live">只读</span></div>
+     <div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><tbody>
+      <tr><td>站点名称</td><td class="right strong">${esc(d.ServerName||'—')}</td></tr>
+      <tr><td>公开地址</td><td class="right ops-mono">${d.PublicURL?esc(d.PublicURL):'未设置'}</td></tr>
+      <tr><td>版本</td><td class="right ops-mono">${esc(d.Version||'—')}</td></tr>
+      <tr><td>服务器 ID</td><td class="right ops-mono">${esc(String(d.ServerId||'—').slice(0,18))}</td></tr>
+      <tr><td>设备租约</td><td class="right ops-mono">${Number(d.DeviceLeaseSeconds)||180} 秒</td></tr>
+      <tr><td>会员中心</td><td class="right">${opsChip(d.MemberCenter?'已启用':'未启用',d.MemberCenter?'ok':'off')}</td></tr>
+      <tr><td>会员注册通道</td><td class="right">${opsChip(d.RegisterEnv?'允许':'环境变量禁用',d.RegisterEnv?'ok':'warn')}</td></tr>
+      <tr><td>播放改写</td><td class="right">${opsChip(d.PlaybackRewrite?'已启用':'未启用',d.PlaybackRewrite?'ok':'off')}</td></tr>
+      <tr><td>数据目录</td><td class="right ops-mono">${esc(d.DataDir||'—')}</td></tr>
+      <tr><td>备份目录</td><td class="right ops-mono">${esc(d.BackupDir||'—')}</td></tr>
+     </tbody></table></div>
+    </div>
+    <div class="adm-card">
+     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.spark}</svg>会员注册</div><button class="adm-link" onclick="run(memberSettings)()">快速设置 →</button></div>
+     <div class="adm-card-body"><p class="ops-note" style="margin:0">「开放自助注册」与会员注册设置指向同一项（<code>member_register_open</code>）。会员注册与登录入口位于 <code>/member</code>，注册入口有频率限制。</p></div>
+    </div>
+   </div>
+  </div>`;
+  const f=$('#ops-site-form');if(f)f.onsubmit=run(async e=>{
+    e.preventDefault();const el=f.elements,b={ServerName:el.servername.value,Notice:el.notice.value};if(el.registeropen&&!el.registeropen.disabled)b.RegisterOpen=el.registeropen.checked;
+    const state=$('#ops-site-state');if(state)state.textContent='保存中…';
+    await api('/admin/site','PUT',b);await loadServerName();toast('站点设置已保存');await siteSettingsPage();
+  });
+}
+/* ===== ops-pages:end ===== */
 function libraryStatus(x){const state=x.Error||x.Status==='error'?'error':x.Status==='idle'?'ready':x.Status==='interrupted'?'interrupted':'busy';const label=({ready:'就绪',error:'失败',busy:'处理中',interrupted:'已中断'})[state]+(x.Error?'：'+x.Error:'');return `<span class="library-status ${state}" role="img" tabindex="0" aria-label="${esc(label)}" title="${esc(label)}">${state==='error'?'!':state==='busy'?'↻':state==='interrupted'?'!':'●'}</span>`}
 function mediaPage(add=false){
  fmLibrary='';adminSection(0);

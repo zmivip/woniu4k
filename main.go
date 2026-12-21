@@ -380,6 +380,44 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "Resource not found")
 		return
 	}
+	if strings.HasPrefix(p, "/webplayer/") {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			fail(w, 405, "GET or HEAD required")
+			return
+		}
+		if strings.Contains(p, "..") || strings.Contains(p, "\\") {
+			fail(w, 404, "Resource not found")
+			return
+		}
+		b, err := assets.ReadFile("web" + p)
+		if err != nil {
+			fail(w, 404, "Resource not found")
+			return
+		}
+		ct := "application/octet-stream"
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".js", ".mjs":
+			ct = "text/javascript; charset=utf-8"
+		case ".css":
+			ct = "text/css; charset=utf-8"
+		case ".wasm":
+			ct = "application/wasm"
+		case ".json":
+			ct = "application/json; charset=utf-8"
+		case ".svg":
+			ct = "image/svg+xml"
+		case ".woff2":
+			ct = "font/woff2"
+		case ".md", ".txt":
+			ct = "text/plain; charset=utf-8"
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if r.Method == "GET" {
+			w.Write(b)
+		}
+		return
+	}
 	if l == "/web/manifest.json" && (r.Method == "GET" || r.Method == "HEAD") {
 		respond(w, M{"name": a.displayName(), "short_name": "Emby", "start_url": "index.html", "display": "standalone", "icons": []M{}})
 		return

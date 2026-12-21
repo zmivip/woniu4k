@@ -11,6 +11,8 @@
 !web/index.html
 !web/strings/
 !web/strings/*.json
+!web/webplayer/
+!web/webplayer/**
 !file-ui/
 !file-ui/package.json
 !file-ui/package-lock.json

@@ -48,6 +48,7 @@ type App struct {
 	loginMu       sync.Mutex
 	attempts      map[string][]time.Time
 	serverID      string
+	playFront     *playbackFront
 }
 type User struct {
 	ID     string
@@ -1317,6 +1318,9 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 			return
 		}
 	}
+	if a.servePlaybackFront(w, r, u, x) {
+		return
+	}
 	if endpoint := strmResolver(x.URL); !u.API && endpoint != "" {
 		a.resolveSTRM(w, r, x, endpoint)
 		return
@@ -1388,6 +1392,12 @@ func main() {
 	if licenseErr != nil {
 		log.Fatalf("license configuration: %v", licenseErr)
 	}
+	playback, e := playbackFrontFromEnv()
+	if e != nil {
+		log.Fatalf("playback rewrite configuration: %v", e)
+	}
+	a.playFront = playback
+	startMemberAuthBridge(a, playback)
 	licenseCtx, licenseCancel := context.WithCancel(context.Background())
 	defer licenseCancel()
 	licenseClient.OnError = func(detail string) { a.recordError(nil, "授权验证错误", detail) }

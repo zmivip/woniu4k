@@ -229,6 +229,11 @@ func (a *App) viewerSource(x Item, r *http.Request, u User) M {
 			host = forwarded
 		}
 		m["Path"] = scheme + "://" + host + p
+		// Managed 115/Guangya sources are exposed as signed public URLs, the
+		// same rewrite the wn4k playback front applies to Emby responses.
+		if signed := a.playbackPath(x, u); signed != "" {
+			m["Path"] = signed
+		}
 		m["Container"] = strings.TrimPrefix(filepath.Ext(strings.Split(p, "?")[0]), ".")
 		m["SupportsDirectPlay"] = true
 	}

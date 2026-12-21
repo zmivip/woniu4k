@@ -763,7 +763,10 @@ body.admin-view main select{appearance:none!important;-webkit-appearance:none!im
 body.admin-view main input[type=checkbox]:not(.adm-switch),body.admin-view main input[type=radio]{accent-color:var(--adm-accent)!important}
 
 /* —— 卡片 —— */
-body.admin-view main .adm-card,body.admin-view main .panel:not(.admin-section){background:var(--adm-surface)!important;border:0!important;border-radius:18px!important;box-shadow:var(--adm-card-shadow)!important;overflow:hidden!important;margin-bottom:14px!important}
+body.admin-view main .adm-card{background:var(--adm-surface)!important;border:0!important;border-radius:18px!important;box-shadow:var(--adm-card-shadow)!important;overflow:visible!important;margin-bottom:14px!important}
+body.admin-view main .panel:not(.admin-section){background:var(--adm-surface)!important;border:0!important;border-radius:18px!important;box-shadow:var(--adm-card-shadow)!important;overflow:hidden!important;margin-bottom:14px!important}
+body.admin-view main .adm-card>.adm-list>.adm-row:first-child,body.admin-view main .adm-card>.fm-list>.fm-row:first-child{border-top-left-radius:18px!important;border-top-right-radius:18px!important}
+body.admin-view main .adm-card>.adm-list>.adm-row:last-child,body.admin-view main .adm-card>.fm-list>.fm-row:last-child{border-bottom-left-radius:18px!important;border-bottom-right-radius:18px!important}
 body.admin-view main .adm-card-head{padding:12px 16px!important;border-bottom:.5px solid var(--adm-border)!important}
 body.admin-view main .adm-card-title{gap:7px!important;font-size:13.5px!important;font-weight:650!important;color:var(--adm-text-1)!important}
 body.admin-view main .adm-card-title svg{width:16px!important;height:16px!important;flex:0 0 16px!important;fill:none!important;stroke:var(--adm-text-2)!important;stroke-width:1.7!important;stroke-linecap:round!important;stroke-linejoin:round!important}
@@ -826,9 +829,9 @@ body.admin-view main .fm-row{padding:10px 2px!important;border-bottom:.5px solid
 body.admin-view main .fm-row:hover{background:var(--adm-hover)!important;border-radius:10px!important}
 body.admin-view main .fm-name button{color:var(--adm-text-1)!important;font-size:13.5px!important;font-weight:600!important}
 body.admin-view main .fm-name small{color:var(--adm-text-3)!important;font-size:12px!important}
-body.admin-view main .fm-menu summary{width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:9px!important;background:transparent!important;border:0!important;color:var(--adm-text-2)!important}
+body.admin-view main .fm-menu summary{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:32px!important;height:32px!important;min-height:32px!important;max-height:32px!important;flex:0 0 32px!important;padding:0!important;border-radius:9px!important;background:transparent!important;border:0!important;color:var(--adm-text-2)!important;font-size:18px!important;line-height:1!important}
 body.admin-view main .fm-menu summary:hover,body.admin-view main .fm-menu[open] summary{background:var(--adm-hover)!important;color:var(--adm-text-1)!important}
-body.admin-view main .fm-pop{padding:4px!important;min-width:172px!important;background:var(--adm-popover-bg)!important;border:.5px solid var(--adm-border-strong)!important;border-radius:14px!important;box-shadow:var(--adm-shadow-pop)!important;backdrop-filter:blur(24px) saturate(1.6)!important;-webkit-backdrop-filter:blur(24px) saturate(1.6)!important}
+body.admin-view main .fm-pop{position:absolute!important;right:0!important;left:auto!important;top:calc(100% + 6px)!important;z-index:60!important;padding:4px!important;min-width:172px!important;background:var(--adm-popover-bg)!important;border:.5px solid var(--adm-border-strong)!important;border-radius:14px!important;box-shadow:var(--adm-shadow-pop)!important;backdrop-filter:blur(24px) saturate(1.6)!important;-webkit-backdrop-filter:blur(24px) saturate(1.6)!important}
 body.admin-view main .fm-pop button{min-height:32px!important;padding:6px 10px!important;border-radius:8px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--adm-text-1)!important;font-size:13px!important;font-weight:500!important}
 body.admin-view main .fm-pop button:hover{background:var(--adm-hover)!important}
 body.admin-view main .fm-pop button.danger{color:var(--adm-danger)!important}
@@ -865,6 +868,12 @@ body.admin-view #toast{background:var(--adm-popover-bg)!important;color:var(--ad
 body.admin-view #logs{background:var(--adm-sheet-bg)!important;border:.5px solid var(--adm-border-strong)!important;border-radius:22px!important;box-shadow:var(--adm-shadow-pop)!important;color:var(--adm-text-1)!important;backdrop-filter:blur(24px) saturate(1.6)!important;-webkit-backdrop-filter:blur(24px) saturate(1.6)!important}
 body.admin-view #logs::backdrop{background:var(--adm-overlay)!important;backdrop-filter:blur(8px)!important}
 body.admin-view #logs .log-tabs{background:var(--adm-surface)!important;border:.5px solid var(--adm-border)!important;border-radius:10px!important}
+body.admin-view #logs .fm-menu summary{width:32px!important;height:32px!important;min-height:32px!important;padding:0!important;border-radius:8px!important;color:var(--adm-text-2)!important}
+body.admin-view #logs .fm-menu summary:hover,body.admin-view #logs .fm-menu[open] summary{background:var(--adm-hover)!important;color:var(--adm-text-1)!important}
+body.admin-view #logs .fm-pop{width:200px!important;top:calc(100% + 6px)!important;padding:4px!important;background:var(--adm-popover-bg)!important;border:.5px solid var(--adm-border-strong)!important;border-radius:14px!important;box-shadow:var(--adm-shadow-pop)!important;backdrop-filter:blur(24px) saturate(1.6)!important;-webkit-backdrop-filter:blur(24px) saturate(1.6)!important}
+body.admin-view #logs .fm-pop button{height:32px!important;min-height:32px!important;padding:0 10px!important;border-radius:8px!important;background:transparent!important;border:0!important;color:var(--adm-text-1)!important;font-size:13px!important;font-weight:500!important}
+body.admin-view #logs .fm-pop button:hover{background:var(--adm-hover)!important}
+body.admin-view #logs .fm-pop button[aria-selected=true]{background:var(--adm-accent-soft)!important;color:var(--adm-accent)!important;font-weight:600!important}
 body.admin-view #logs .log-entry{border-bottom:.5px solid var(--adm-border)!important;font-size:12.5px!important}
 
 /* —— 弹窗（新建媒体库 / 用户 / 端口 等） —— */

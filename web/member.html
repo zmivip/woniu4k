@@ -123,7 +123,7 @@ button:disabled{opacity:.55;cursor:default}
 
 <script>
 const $=s=>document.querySelector(s);
-let token=localStorage.getItem('member_token')||'';
+let token=sessionStorage.getItem('token')||localStorage.getItem('member_token')||'';
 let profile=null,regOpen=true;
 let pollTimer=null;
 function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',3200)}
@@ -187,11 +187,19 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 async function loadProfile(){
   if(!token){showView();return}
   try{profile=await api('/member/profile');showView();renderProfile()}
-  catch(e){if(e.status===401||e.status===403){token='';localStorage.removeItem('member_token');profile=null;showView()}else toast(e.message,true)}
+  catch(e){
+    if(e.status===401||e.status===403){
+      if(sessionStorage.getItem('token')===token){sessionStorage.removeItem('token');sessionStorage.removeItem('user')}
+      token='';localStorage.removeItem('member_token');profile=null;showView()
+    }else toast(e.message,true)
+  }
 }
 async function doLogin(username,password){
   const r=await api('/Users/authenticatebyname','POST',{Username:username,Pw:password},true);
-  token=r.AccessToken;localStorage.setItem('member_token',token);
+  token=r.AccessToken;
+  sessionStorage.setItem('token',token);
+  if(r.User)sessionStorage.setItem('user',JSON.stringify(r.User));
+  localStorage.setItem('member_token',token);
   await loadProfile();
 }
 $('#loginForm').onsubmit=async e=>{
@@ -212,6 +220,7 @@ $('#registerForm').onsubmit=async e=>{
 async function logout(){
   stopPoll();
   try{if(token)await api('/sessions/logout','POST',{})}catch{}
+  if(sessionStorage.getItem('token')===token){sessionStorage.removeItem('token');sessionStorage.removeItem('user')}
   token='';profile=null;localStorage.removeItem('member_token');showView();toast('已退出登录');
 }
 async function bind115Cookie(){

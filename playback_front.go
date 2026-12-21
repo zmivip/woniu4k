@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -336,6 +337,103 @@ func (p *playbackFront) resolveStream(r *http.Request, signed string) (string, i
 		return "", http.StatusBadGateway
 	}
 	return target.String(), 0
+}
+
+// proxyPlaybackAdapter forwards signed playback requests (/s and /gy/s) to
+// the local p115/guangya adapters. It lets the public stream host point at
+// go-emby itself instead of a separate nginx location, and it never forwards
+// Emby credentials or follows redirects. It returns false for other paths.
+func (a *App) proxyPlaybackAdapter(w http.ResponseWriter, r *http.Request) bool {
+	p := a.playFront
+	if p == nil {
+		return false
+	}
+	path := r.URL.Path
+	var endpoint string
+	switch {
+	case path == "/s" || strings.HasPrefix(path, "/s/"):
+		endpoint = p.p115Local
+	case path == "/gy/s":
+		endpoint = p.gyLocal
+	default:
+		return false
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusMethodNotAllowed, "GET or HEAD required")
+		return true
+	}
+	if endpoint == "" {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusServiceUnavailable, "播放适配器未配置")
+		return true
+	}
+	if r.URL.Query().Get("sig") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusForbidden, "签名无效")
+		return true
+	}
+	local, err := url.Parse(endpoint)
+	if err != nil || local.Scheme != "http" || local.Host == "" {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusBadGateway, "播放适配器不可用")
+		return true
+	}
+	local.Path, local.RawQuery = path, r.URL.RawQuery
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, local.String(), nil)
+	if err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusBadGateway, "播放适配器不可用")
+		return true
+	}
+	for _, h := range []string{"User-Agent", "Range", "If-Range"} {
+		req.Header[h] = append([]string(nil), r.Header.Values(h)...)
+	}
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusBadGateway, "播放适配器不可用")
+		return true
+	}
+	defer resp.Body.Close()
+	w.Header().Set("Cache-Control", "no-store")
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != http.StatusNotModified {
+		location := strings.TrimSpace(resp.Header.Get("Location"))
+		if target, ok := p.safeRedirectTarget(location); !ok {
+			fail(w, http.StatusBadGateway, "播放适配器返回无效跳转")
+			return true
+		} else {
+			w.Header().Set("Location", target)
+		}
+		w.WriteHeader(resp.StatusCode)
+		return true
+	}
+	for _, h := range []string{"Content-Type", "Retry-After", "Allow"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	if r.Method != http.MethodHead {
+		io.Copy(w, io.LimitReader(resp.Body, 1<<16))
+	}
+	return true
+}
+
+// safeRedirectTarget accepts only absolute http(s) redirects that stay off the
+// public playback host, so an adapter response cannot loop back or inject
+// headers.
+func (p *playbackFront) safeRedirectTarget(raw string) (string, bool) {
+	if raw == "" || strings.ContainsAny(raw, "\r\n") {
+		return "", false
+	}
+	target, err := url.Parse(raw)
+	if err != nil || (target.Scheme != "https" && target.Scheme != "http") || target.Host == "" || target.User != nil || target.Fragment != "" || target.Host == p.public.Host {
+		return "", false
+	}
+	return target.String(), true
 }
 
 // playbackPath returns the signed public URL for a managed STRM source, or ""

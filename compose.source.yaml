@@ -33,6 +33,20 @@ services:
       MEDIA_INFO_ROOT: /app/data
       FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
+      # 可选：启用 wn4k playback 改写（115/光鸭 STRM 输出带 HMAC 签名的公网地址，
+      # 并在本进程内代理 /s、/gy/s 到本地适配器）。默认关闭，未配置时行为不变。
+      # 密钥与绑定文件需挂载进容器（见 playback_front.go 顶部说明）。
+      # PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
+      # PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
+      # STREAM_KEY_FILE: ${STREAM_KEY_FILE:-}
+      # GY_DIR: ${GY_DIR:-}
+      # P115_LOCAL_URL: ${P115_LOCAL_URL:-}
+      # GY_LOCAL_URL: ${GY_LOCAL_URL:-}
+      # MEMBER_AUTH_LISTEN: ${MEMBER_AUTH_LISTEN:-}
+      # MEMBER_AUTH_KEY_FILE: ${MEMBER_AUTH_KEY_FILE:-}
+      # MEMBER_PORTAL_DATA: ${MEMBER_PORTAL_DATA:-}
+      # MEMBER_COOKIE_DIR: ${MEMBER_COOKIE_DIR:-}
+      # MEMBER_GY_DIR: ${MEMBER_GY_DIR:-}
     volumes:
       - ${APP_DATA_PATH:-app-data}:/app/data
       - ${APP_BACKUP_PATH:-app-backups}:/app/backups

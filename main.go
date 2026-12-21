@@ -440,6 +440,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	if a.taggedImage(w, r, p) {
 		return
 	}
+	if a.proxyPlaybackAdapter(w, r) {
+		return
+	}
 	u, e := a.auth(r)
 	if e != nil {
 		a.authWarning(r, "", "令牌缺失、无效或已过期")

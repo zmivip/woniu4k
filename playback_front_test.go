@@ -369,3 +369,96 @@ func TestPlaybackFrontMemberAuthorize(t *testing.T) {
 		t.Fatalf("healthz failed: %d", w.Code)
 	}
 }
+
+func TestPlaybackFrontProxyAdapter(t *testing.T) {
+	p := testPlaybackFront(t, "")
+	var gotPath, gotQuery, gotMethod, gotAuth, gotCookie, gotToken, gotUA, gotRange string
+	adapter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery, gotMethod = r.URL.Path, r.URL.RawQuery, r.Method
+		gotAuth, gotCookie, gotToken = r.Header.Get("Authorization"), r.Header.Get("Cookie"), r.Header.Get("X-Emby-Token")
+		gotUA, gotRange = r.Header.Get("User-Agent"), r.Header.Get("Range")
+		w.Header().Set("Location", "https://cdn.example/v.mp4?x=1")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer adapter.Close()
+	p.p115Local, p.gyLocal = adapter.URL, adapter.URL
+	a := &App{playFront: p}
+
+	req := httptest.NewRequest("GET", "/s?u=alice&code=abc&sig=abc123", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	req.Header.Set("Cookie", "sid=1")
+	req.Header.Set("X-Emby-Token", "tok")
+	req.Header.Set("User-Agent", "test-agent")
+	req.Header.Set("Range", "bytes=0-")
+	w := httptest.NewRecorder()
+	if !a.proxyPlaybackAdapter(w, req) {
+		t.Fatal("/s not handled")
+	}
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://cdn.example/v.mp4?x=1" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unexpected proxy response: %d %v", w.Code, w.Header())
+	}
+	if gotPath != "/s" || gotQuery != req.URL.RawQuery || gotMethod != "GET" || gotUA != "test-agent" || gotRange != "bytes=0-" {
+		t.Fatalf("adapter request mismatch: path=%q query=%q method=%q ua=%q range=%q", gotPath, gotQuery, gotMethod, gotUA, gotRange)
+	}
+	if gotAuth != "" || gotCookie != "" || gotToken != "" {
+		t.Fatalf("credentials leaked to adapter: auth=%q cookie=%q token=%q", gotAuth, gotCookie, gotToken)
+	}
+
+	// /gy/s goes to the gy adapter; HEAD is forwarded as HEAD.
+	req = httptest.NewRequest("HEAD", "/gy/s?u=alice&code=SHARE1&sig=xyz", nil)
+	w = httptest.NewRecorder()
+	if !a.proxyPlaybackAdapter(w, req) || w.Code != http.StatusFound || gotPath != "/gy/s" || gotMethod != "HEAD" {
+		t.Fatalf("gy proxy failed: code=%d path=%q method=%q", w.Code, gotPath, gotMethod)
+	}
+
+	// Unrelated paths are left for the normal router.
+	if a.proxyPlaybackAdapter(httptest.NewRecorder(), httptest.NewRequest("GET", "/Videos/x/stream", nil)) {
+		t.Fatal("unrelated path handled by proxy")
+	}
+	// Non-GET/HEAD is rejected locally.
+	if w := httptest.NewRecorder(); !a.proxyPlaybackAdapter(w, httptest.NewRequest("POST", "/s?sig=x", nil)) || w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST not rejected: %d", w.Code)
+	}
+	// Missing signature never reaches the adapter.
+	before := gotPath
+	if w := httptest.NewRecorder(); !a.proxyPlaybackAdapter(w, httptest.NewRequest("GET", "/s?u=alice", nil)) || w.Code != http.StatusForbidden || gotPath != before {
+		t.Fatalf("unsigned request not rejected: %d", w.Code)
+	}
+	// Unconfigured adapter returns 503.
+	p.p115Local = ""
+	if w := httptest.NewRecorder(); !a.proxyPlaybackAdapter(w, httptest.NewRequest("GET", "/s?sig=x", nil)) || w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unconfigured adapter status %d", w.Code)
+	}
+
+	// Adapter redirect to the public host is rejected as a loop.
+	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://play.example/s?u=alice")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer loop.Close()
+	p.p115Local = loop.URL
+	if w := httptest.NewRecorder(); !a.proxyPlaybackAdapter(w, httptest.NewRequest("GET", "/s?sig=x", nil)) || w.Code != http.StatusBadGateway {
+		t.Fatalf("redirect loop not rejected: %d", w.Code)
+	}
+
+	// Adapter errors and bodies are passed through with their status.
+	deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "bad signature", http.StatusForbidden)
+	}))
+	defer deny.Close()
+	p.p115Local = deny.URL
+	w = httptest.NewRecorder()
+	if !a.proxyPlaybackAdapter(w, httptest.NewRequest("GET", "/s?sig=x", nil)) || w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "bad signature") {
+		t.Fatalf("adapter error not forwarded: %d %q", w.Code, w.Body.String())
+	}
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write([]byte("hello"))
+	}))
+	defer plain.Close()
+	p.p115Local = plain.URL
+	w = httptest.NewRecorder()
+	if !a.proxyPlaybackAdapter(w, httptest.NewRequest("GET", "/s?sig=x", nil)) || w.Code != 200 || w.Body.String() != "hello" {
+		t.Fatalf("adapter body not forwarded: %d %q", w.Code, w.Body.String())
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -499,6 +500,9 @@ func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
 	if e := a.db.QueryRow("SELECT id, admin FROM users WHERE name=?", member).Scan(&uid, &admin); e != nil || admin {
 		return false
 	}
+	if a.memberBlockedByID(uid) != "" {
+		return false
+	}
 	if !a.canPlay(uid) {
 		return false
 	}
@@ -526,13 +530,97 @@ func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
 		}
 		credential = filepath.Join(p.cookieDir, member+".ck.enc")
 	} else {
-		if p.gyUsersDir == "" {
+		credential = p.gyCredentialPath(member)
+		if credential == "" {
 			return false
 		}
-		credential = filepath.Join(p.gyUsersDir, member+".json")
 	}
 	st, err := os.Lstat(credential)
 	return err == nil && st.Mode().IsRegular()
+}
+
+// gyCredentialPath returns the Guangya credential file for a member. The gy
+// adapter and the member center store credentials under users/<member>.json;
+// the legacy flat layout is accepted as a fallback for earlier deployments.
+func (p *playbackFront) gyCredentialPath(member string) string {
+	if p == nil || p.gyUsersDir == "" {
+		return ""
+	}
+	primary := filepath.Join(p.gyUsersDir, "users", member+".json")
+	if st, err := os.Lstat(primary); err == nil && st.Mode().IsRegular() {
+		return primary
+	}
+	return filepath.Join(p.gyUsersDir, member+".json")
+}
+
+// streamItem resolves the MediaSourceId query parameter to the matching
+// version of x. Unknown or foreign ids fall back to x itself.
+func (a *App) streamItem(x Item, r *http.Request) Item {
+	sid := strings.TrimSpace(q(r, "MediaSourceId"))
+	if sid == "" || sid == x.ID {
+		return x
+	}
+	for _, v := range a.versions(x) {
+		if v.ID == sid && v.URL != "" {
+			return v
+		}
+	}
+	return x
+}
+
+// playbackStatus summarises playback rewrite configuration and adapter
+// reachability for /health and /admin/status. It never fails the caller.
+func (a *App) playbackStatus(ctx context.Context) M {
+	p := a.playFront
+	if p == nil {
+		return M{"Enabled": false}
+	}
+	out := M{
+		"Enabled":           true,
+		"PublicStreamBase":  p.public.String(),
+		"MemberAuthBridge":  p.memberAuthListen != "",
+		"MemberDataDir":     p.memberDataDir,
+		"CookieDir":         p.cookieDir,
+		"GuangyaDir":        p.gyUsersDir,
+	}
+	type result struct {
+		key string
+		val M
+	}
+	ch := make(chan result, 2)
+	probe := func(key, endpoint string) {
+		if endpoint == "" {
+			ch <- result{key, M{"Configured": false, "Healthy": false}}
+			return
+		}
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "http" || u.Host == "" {
+			ch <- result{key, M{"Configured": true, "Healthy": false}}
+			return
+		}
+		u.Path, u.RawQuery, u.Fragment = "/healthz", "", ""
+		client := &http.Client{Timeout: 1200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			ch <- result{key, M{"Configured": true, "Healthy": false}}
+			return
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			ch <- result{key, M{"Configured": true, "Healthy": false}}
+			return
+		}
+		io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		resp.Body.Close()
+		ch <- result{key, M{"Configured": true, "Healthy": resp.StatusCode == http.StatusOK}}
+	}
+	go probe("P115", p.p115Local)
+	go probe("Guangya", p.gyLocal)
+	for i := 0; i < 2; i++ {
+		r := <-ch
+		out[r.key] = r.val
+	}
+	return out
 }
 
 func (p *playbackFront) memberAuthHandler(a *App) http.Handler {

@@ -49,6 +49,7 @@ type App struct {
 	attempts      map[string][]time.Time
 	serverID      string
 	playFront     *playbackFront
+	member        *memberCenter
 }
 type User struct {
 	ID     string
@@ -89,6 +90,7 @@ func (a *App) init() {
  CREATE TABLE IF NOT EXISTS userdata(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,item TEXT REFERENCES items(id) ON DELETE CASCADE,position BIGINT NOT NULL DEFAULT 0,played BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(user_id,item));`)
 	must(e)
 	must(a.extraSchema())
+	must(a.memberSchema())
 	must(a.browseSchema())
 	must(a.postgresSchema())
 	must(a.versionsSchema())
@@ -188,6 +190,9 @@ func (a *App) auth(r *http.Request) (User, error) {
 	}
 	e := a.db.QueryRow(`SELECT u.id,u.name,u.hash,u.admin,u.first_admin,u.max_devices,t.device FROM users u JOIN tokens t ON t.user_id=u.id WHERE t.hash=? AND t.expires>?`, digest(t), time.Now().Unix()).Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max, &u.Device)
 	if e == nil {
+		if reason := a.memberBlocked(u); reason != "" {
+			return u, errors.New(reason)
+		}
 		return u, nil
 	}
 	var key string
@@ -199,8 +204,12 @@ func (a *App) auth(r *http.Request) (User, error) {
 	return u, e
 }
 func (a *App) userDTO(u User) M {
+	disabled := false
+	if !u.Admin && !u.First {
+		disabled = a.memberProfile(u.ID).Disabled
+	}
 	return M{"Id": u.ID, "Name": u.Name, "ServerId": a.serverID, "HasPassword": true, "HasConfiguredPassword": true, "HasConfiguredEasyPassword": false,
-		"Policy": M{"IsAdministrator": u.Admin, "IsDisabled": false, "IsHidden": true, "IsHiddenRemotely": true, "IsHiddenFromUnusedDevices": true,
+		"Policy": M{"IsAdministrator": u.Admin, "IsDisabled": disabled, "IsHidden": true, "IsHiddenRemotely": true, "IsHiddenFromUnusedDevices": true,
 			"EnableMediaPlayback": a.canPlay(u.ID), "EnableVideoPlaybackTranscoding": false, "EnableAudioPlaybackTranscoding": false, "EnablePlaybackRemuxing": false,
 			"EnableContentDeletion": false, "EnableContentDownloading": false, "EnableSubtitleDownloading": false, "EnableSubtitleManagement": false, "EnableSyncTranscoding": false,
 			"EnableAllFolders": true, "EnableAllDevices": true, "EnableAllChannels": false, "EnableRemoteAccess": true,
@@ -263,6 +272,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		}
 		a.authWarning(r, b.Username, reason)
 		fail(w, 401, "用户名或密码错误")
+		return
+	}
+	if reason := a.memberBlocked(u); reason != "" {
+		a.authWarning(r, b.Username, reason)
+		fail(w, 403, reason)
 		return
 	}
 	d := device(r)
@@ -337,7 +351,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			fail(w, 503, "database unavailable")
 			return
 		}
-		respond(w, M{"status": "ok"})
+		m := M{"status": "ok"}
+		if a.playFront != nil {
+			m["playback"] = a.playbackStatus(r.Context())
+		}
+		respond(w, m)
 		return
 	}
 	if l == "/system/ping" {
@@ -433,6 +451,34 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
+	if l == "/member" || l == "/portal" {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			fail(w, 405, "GET or HEAD required")
+			return
+		}
+		b, err := assets.ReadFile("web/member.html")
+		if err != nil {
+			fail(w, 404, "Resource not found")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.Method == "GET" {
+			w.Write(b)
+		}
+		return
+	}
+	if l == "/member/registration" {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			fail(w, 405, "GET or HEAD required")
+			return
+		}
+		respond(w, M{"Open": a.registrationOpen()})
+		return
+	}
+	if l == "/member/register" {
+		a.memberRegister(w, r)
+		return
+	}
 	if l == "/auth/playback" {
 		a.checkPlayback(w, r)
 		return
@@ -447,6 +493,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		a.authWarning(r, "", "令牌缺失、无效或已过期")
 		fail(w, 401, "请先登录")
+		return
+	}
+	if a.memberRoute(w, r, u, l) {
 		return
 	}
 	if a.imageUploadRoute(w, r, u, p) {
@@ -672,6 +721,7 @@ func (a *App) users() []M {
 		var u User
 		if rows.Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max) == nil {
 			dto := a.userDTO(u)
+			dto["Member"] = a.memberAdminInfo(u)
 			var last int64
 			a.db.QueryRow("SELECT last_login FROM user_logins WHERE user_id=?", u.ID).Scan(&last)
 			dto["LastLoginDate"] = last
@@ -824,6 +874,9 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			MaxDevices         int
 			Admin              bool
 			AllowPlayback      *bool
+			ExpireAt           *int64
+			Disabled           *bool
+			Qq                 *string
 		}
 		if !body(w, r, &b) {
 			return
@@ -851,6 +904,18 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			fail(w, 400, "设备数量范围 1–100")
 			return
 		}
+		if b.ExpireAt != nil && (*b.ExpireAt < 0 || *b.ExpireAt > 4102444800) {
+			fail(w, 400, "到期时间无效")
+			return
+		}
+		if b.Qq != nil {
+			trimmed := strings.TrimSpace(*b.Qq)
+			if len(trimmed) > 64 || strings.ContainsAny(trimmed, "\r\n\x00") {
+				fail(w, 400, "QQ 号格式无效")
+				return
+			}
+			b.Qq = &trimmed
+		}
 		if r.Method == "PUT" {
 			var first bool
 			if a.db.QueryRow("SELECT first_admin FROM users WHERE id=?", b.ID).Scan(&first) != nil {
@@ -871,6 +936,16 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 					return
 				}
 				if !*b.AllowPlayback {
+					a.db.Exec("DELETE FROM plays WHERE user_id=?", b.ID)
+				}
+			}
+			if b.ExpireAt != nil || b.Disabled != nil || b.Qq != nil {
+				if err := a.updateMemberProfile(b.ID, b.ExpireAt, b.Disabled, b.Qq); err != nil {
+					fail(w, 500, "会员设置保存失败")
+					return
+				}
+				if b.Disabled != nil && *b.Disabled {
+					a.db.Exec("DELETE FROM tokens WHERE user_id=?", b.ID)
 					a.db.Exec("DELETE FROM plays WHERE user_id=?", b.ID)
 				}
 			}
@@ -896,6 +971,21 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		_, e = tx.Exec("INSERT INTO users VALUES(?,?,?,?,?,?)", uid, b.Name, string(h), b.Admin, false, b.MaxDevices)
 		if e == nil && b.AllowPlayback != nil {
 			_, e = tx.Exec("INSERT INTO user_playback(user_id,allowed) VALUES(?,?)", uid, *b.AllowPlayback)
+		}
+		if e == nil {
+			expireAt := int64(0)
+			if b.ExpireAt != nil {
+				expireAt = *b.ExpireAt
+			}
+			disabled := 0
+			if b.Disabled != nil && *b.Disabled {
+				disabled = 1
+			}
+			qq := ""
+			if b.Qq != nil {
+				qq = *b.Qq
+			}
+			_, e = tx.Exec("INSERT INTO member_profile(user_id,expire_at,disabled,qq,created) VALUES(?,?,?,?,?)", uid, expireAt, disabled, qq, time.Now().Unix())
 		}
 		if e == nil {
 			e = tx.Commit()
@@ -980,10 +1070,14 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		respond(w, M{"Path": path})
 	case "/admin/logs":
 		a.activitySnapshot(w, r)
+	case "/admin/members/unbind":
+		a.adminMemberUnbind(w, r)
+	case "/admin/members/settings":
+		a.adminMemberSettings(w, r)
 	case "/admin/status":
 		var n int
 		a.db.QueryRow("SELECT count(*) FROM items").Scan(&n)
-		respond(w, M{"Items": n, "Database": "SQLite WAL / synchronous FULL", "Transcoding": false, "Playback": "302 redirect only", "DeviceLeaseSeconds": 180})
+		respond(w, M{"Items": n, "Database": "SQLite WAL / synchronous FULL", "Transcoding": false, "Playback": "302 redirect only", "PlaybackRewrite": a.playbackStatus(r.Context()), "DeviceLeaseSeconds": 180})
 	default:
 		fail(w, 404, "not found")
 	}
@@ -1297,8 +1391,9 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 		fail(w, 404, "无可播放源")
 		return
 	}
+	x = a.streamItem(x, r)
 	if !u.API {
-		if e = a.reserve(u, i); e != nil {
+		if e = a.reserve(u, x.ID); e != nil {
 			fail(w, 403, e.Error())
 			return
 		}
@@ -1400,6 +1495,21 @@ func main() {
 		log.Fatalf("playback rewrite configuration: %v", e)
 	}
 	a.playFront = playback
+	a.member = memberFromEnv()
+	if playback != nil {
+		if playback.memberDataDir == "" {
+			playback.memberDataDir = a.member.dataDir
+		}
+		if playback.cookieDir == "" {
+			playback.cookieDir = a.member.cookieDir
+		}
+		if playback.gyUsersDir == "" {
+			playback.gyUsersDir = a.member.gyDir
+		}
+		if len(a.member.cookieKey) == 0 && len(playback.key) >= 16 {
+			a.member.cookieKey = playback.key
+		}
+	}
 	startMemberAuthBridge(a, playback)
 	licenseCtx, licenseCancel := context.WithCancel(context.Background())
 	defer licenseCancel()

@@ -22,6 +22,9 @@ func (a *App) extraSchema() error {
 	return e
 }
 func (a *App) canPlay(uid string) bool {
+	if a.memberBlockedByID(uid) != "" {
+		return false
+	}
 	var allowed bool
 	e := a.db.QueryRow("SELECT allowed FROM user_playback WHERE user_id=?", uid).Scan(&allowed)
 	return e == sql.ErrNoRows || (e == nil && allowed)

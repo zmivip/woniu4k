@@ -12,6 +12,7 @@ name: go-emby-source
 services:
   go-emby:
     container_name: go-emby-source
+    image: go-emby-source-go-emby
     build:
       context: .
       dockerfile: Dockerfile
@@ -33,25 +34,30 @@ services:
       MEDIA_INFO_ROOT: /app/data
       FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
-      # 可选：启用 wn4k playback 改写（115/光鸭 STRM 输出带 HMAC 签名的公网地址，
-      # 并在本进程内代理 /s、/gy/s 到本地适配器）。默认关闭，未配置时行为不变。
-      # 密钥与绑定文件需挂载进容器（见 playback_front.go 顶部说明）。
-      # PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
-      # PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
-      # STREAM_KEY_FILE: ${STREAM_KEY_FILE:-}
-      # GY_DIR: ${GY_DIR:-}
-      # P115_LOCAL_URL: ${P115_LOCAL_URL:-}
-      # GY_LOCAL_URL: ${GY_LOCAL_URL:-}
-      # MEMBER_AUTH_LISTEN: ${MEMBER_AUTH_LISTEN:-}
-      # MEMBER_AUTH_KEY_FILE: ${MEMBER_AUTH_KEY_FILE:-}
-      # MEMBER_PORTAL_DATA: ${MEMBER_PORTAL_DATA:-}
-      # MEMBER_COOKIE_DIR: ${MEMBER_COOKIE_DIR:-}
-      # MEMBER_GY_DIR: ${MEMBER_GY_DIR:-}
+      # 播放改写与会员系统（默认随本 compose 启用；PLAYBACK_REWRITE= 留空即关闭改写）。
+      # p115 / gy 适配器与 go-emby 共用网络命名空间（127.0.0.1:19410/19420），
+      # 会员桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
+      PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
+      PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
+      STREAM_KEY_FILE: /app/playback/state/secret.key
+      GY_DIR: /app/playback/gy
+      P115_LOCAL_URL: http://127.0.0.1:19410
+      GY_LOCAL_URL: http://127.0.0.1:19420
+      MEMBER_AUTH_LISTEN: 127.0.0.1:19409
+      MEMBER_AUTH_KEY_FILE: /app/playback/shared/auth.key
+      MEMBER_PORTAL_DATA: /app/playback/shared/member
+      MEMBER_COOKIE_DIR: /app/playback/shared/cookies
+      MEMBER_GY_DIR: /app/playback/gy
+      MEMBER_COOKIE_KEY_FILE: /app/playback/shared/cookie.key
+      MEMBER_REGISTER: ${MEMBER_REGISTER:-}
     volumes:
       - ${APP_DATA_PATH:-app-data}:/app/data
       - ${APP_BACKUP_PATH:-app-backups}:/app/backups
       # 默认 media 数据卷；可改成 /你的影视目录:/media:rw
       - ${MEDIA_PATH:-media}:/media:rw
+      - ./playback/state/secret.key:/app/playback/state/secret.key:ro
+      - ./playback/state/gy:/app/playback/gy
+      - ./playback/shared:/app/playback/shared
     stop_grace_period: 45s
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
@@ -59,6 +65,57 @@ services:
     logging: &logging
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
+  playback-p115:
+    image: go-emby-source-go-emby
+    container_name: go-emby-playback-p115
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: "service:go-emby"
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/playback"]
+    depends_on:
+      go-emby:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVICE_MODE: p115
+      LISTEN_ADDR: 127.0.0.1:19410
+      KEY_FILE: /state/secret.key
+      COOKIE_DIR: /shared/cookies
+      COOKIE_KEY_FILE: /shared/cookie.key
+      MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
+      MEMBER_AUTH_KEY_FILE: /shared/auth.key
+    volumes:
+      - ./playback/bin/playback:/usr/local/bin/playback:ro
+      - ./playback/state/secret.key:/state/secret.key:ro
+      - ./playback/shared:/shared:ro
+    stop_grace_period: 5s
+    logging: *logging
+  playback-gy:
+    image: go-emby-source-go-emby
+    container_name: go-emby-playback-gy
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: "service:go-emby"
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/playback"]
+    depends_on:
+      go-emby:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVICE_MODE: gy
+      LISTEN_ADDR: 127.0.0.1:19420
+      KEY_FILE: /state/gy/secret.key
+      GY_DIR: /state/gy
+      MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
+      MEMBER_AUTH_KEY_FILE: /shared/auth.key
+    volumes:
+      - ./playback/bin/playback:/usr/local/bin/playback:ro
+      - ./playback/state/gy:/state/gy
+      - ./playback/shared:/shared:ro
+    stop_grace_period: 5s
+    logging: *logging
   postgres:
     image: postgres:17-bookworm
     container_name: go-emby-source-postgres

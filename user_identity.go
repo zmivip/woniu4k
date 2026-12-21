@@ -20,6 +20,8 @@ func (a *App) userIdentity(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "名称不能为空，密码需要10–72字节")
 		return
 	}
+	var oldName string
+	_ = a.db.QueryRow("SELECT name FROM users WHERE id=?", b.ID).Scan(&oldName)
 	tx, e := a.db.Begin()
 	if e != nil {
 		fail(w, 500, "保存失败")
@@ -53,6 +55,9 @@ func (a *App) userIdentity(w http.ResponseWriter, r *http.Request) {
 	if e = tx.Commit(); e != nil {
 		fail(w, 500, "保存失败")
 		return
+	}
+	if oldName != "" && oldName != b.Name {
+		a.memberRename(oldName, b.Name)
 	}
 	respond(w, M{"ok": true})
 }

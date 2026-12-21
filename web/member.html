@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会员中心</title>
+<style>
+:root{--bg:#f4f6fb;--card:#ffffff;--text:#1c2434;--muted:#6b7688;--line:#e3e8f0;--brand:#3b6cf6;--ok:#12a150;--warn:#d97706;--bad:#dc2626;--chip:#eef2f9}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141d;--card:#171e2b;--text:#e8edf6;--muted:#8b97aa;--line:#263041;--brand:#6c93ff;--chip:#1e2838}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(1200px 600px at 10% -10%,rgba(59,108,246,.14),transparent 60%),var(--bg);color:var(--text);min-height:100vh}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+header h1{font-size:22px;margin:0;letter-spacing:.5px}
+header a{color:var(--muted);text-decoration:none;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 10px 30px rgba(20,30,60,.06);margin-bottom:18px}
+.card h2{font-size:16px;margin:0 0 14px}
+.tabs{display:flex;gap:8px;margin-bottom:18px}
+.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:14px;font-family:inherit}
+textarea{min-height:86px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+button.primary{padding:11px 18px;border-radius:10px;border:0;background:var(--brand);color:#fff;font-size:14px;font-weight:600;cursor:pointer;margin-top:14px}
+button.secondary{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:13px;cursor:pointer;margin-top:12px}
+button.danger{padding:8px 13px;border-radius:9px;border:1px solid rgba(220,38,38,.35);background:transparent;color:var(--bad);font-size:13px;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.muted{color:var(--muted);font-size:13px;line-height:1.6}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:var(--chip);font-size:12px;color:var(--muted)}
+.chip.ok{color:var(--ok);background:rgba(18,161,80,.12)}
+.chip.bad{color:var(--bad);background:rgba(220,38,38,.12)}
+.chip.warn{color:var(--warn);background:rgba(217,119,6,.12)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:6px}
+.kv div{background:var(--chip);border-radius:10px;padding:10px 12px}
+.kv span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.kv strong{font-size:14px;word-break:break-all}
+.providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.provider{border:1px solid var(--line);border-radius:14px;padding:18px}
+.provider h3{margin:0;font-size:15px}
+.qr{margin-top:14px;padding:14px;border-radius:12px;background:var(--chip);text-align:center;display:none}
+.qr img{width:190px;height:190px;background:#fff;border-radius:10px;padding:8px;display:block;margin:0 auto 8px}
+.qr a{color:var(--brand);word-break:break-all;font-size:13px}
+.qr code{display:inline-block;font-size:20px;letter-spacing:2px;font-weight:700;margin:6px 0}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#111827;color:#fff;padding:11px 18px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;max-width:88vw;z-index:9}
+.toast.show{opacity:1}
+.toast.err{background:#b91c1c}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>会员中心</h1><a href="/">返回影库 →</a></header>
+
+<div id="authView">
+  <div class="card">
+    <div class="tabs">
+      <button id="tabLogin" class="on" onclick="showTab('login')">登录</button>
+      <button id="tabRegister" onclick="showTab('register')">注册</button>
+    </div>
+    <form id="loginForm">
+      <label>用户名</label><input name="username" autocomplete="username" required>
+      <label>密码</label><input name="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">登录</button>
+    </form>
+    <form id="registerForm" class="hidden">
+      <label>用户名（2–24 位字母、数字、中文、下划线或短横线）</label><input name="name" autocomplete="username" required minlength="2" maxlength="24">
+      <label>密码（至少 6 位）</label><input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="72">
+      <label>QQ（可选）</label><input name="qq" maxlength="64">
+      <button class="primary" type="submit">注册并登录</button>
+      <p id="registerClosed" class="muted hidden">管理员已关闭自助注册，请联系管理员创建账号。</p>
+    </form>
+  </div>
+</div>
+
+<div id="dashView" class="hidden">
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">账号信息</h2>
+      <button class="secondary" style="margin:0" onclick="logout()">退出登录</button>
+    </div>
+    <div id="profileBlock" style="margin-top:14px"></div>
+  </div>
+  <div class="providers">
+    <div class="provider" id="p115Card">
+      <div class="row"><h3>115 网盘</h3><span id="p115Chip" class="chip">未绑定</span></div>
+      <p class="muted" id="p115Desc">绑定后可使用 115 分享线路播放。</p>
+      <div id="p115BindArea">
+        <label>粘贴 115 Cookie（需包含 UID、CID、SEID）</label>
+        <textarea id="cookieInput" placeholder="UID=...; CID=...; SEID=..."></textarea>
+        <button class="primary" onclick="bind115Cookie()">验证并绑定</button>
+        <button class="secondary" onclick="start115QR()">扫码绑定</button>
+      </div>
+      <div id="p115QR" class="qr">
+        <img id="p115QRImg" alt="115 登录二维码" class="hidden">
+        <div id="p115QRContent" class="muted" style="word-break:break-all"></div>
+        <p class="muted" id="p115QRStatus">请使用 115 App 扫码</p>
+      </div>
+      <button id="p115Unbind" class="danger hidden" style="margin-top:14px" onclick="unbind('115')">解绑 115</button>
+    </div>
+
+    <div class="provider" id="gyCard">
+      <div class="row"><h3>光鸭网盘</h3><span id="gyChip" class="chip">未绑定</span></div>
+      <p class="muted" id="gyDesc">绑定后可播放光鸭线路。</p>
+      <div id="gyBindArea">
+        <button class="primary" onclick="startGYQR()">获取光鸭授权</button>
+        <div id="gyQR" class="qr">
+          <img id="gyQRImg" alt="光鸭授权二维码" class="hidden">
+          <div id="gyQRCodeWrap" class="hidden">授权码：<code id="gyQRCode"></code></div>
+          <a id="gyQRLink" href="#" target="_blank" rel="noopener"></a>
+          <p class="muted" id="gyQRStatus">打开授权页面完成登录</p>
+        </div>
+        <label style="margin-top:16px">或粘贴光鸭授权 JSON</label>
+        <textarea id="gyInput" placeholder='{"access_token":"...","refresh_token":"..."}'></textarea>
+        <button class="secondary" onclick="bindGYCredential()">验证并绑定</button>
+      </div>
+      <button id="gyUnbind" class="danger hidden" style="margin-top:14px" onclick="unbind('guangya')">解绑光鸭</button>
+    </div>
+  </div>
+</div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+let token=localStorage.getItem('member_token')||'';
+let profile=null,regOpen=true;
+let pollTimer=null;
+function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='toast',3200)}
+async function api(path,method='GET',data,noAuth){
+  const headers={'Accept':'application/json'};
+  if(data!==undefined)headers['Content-Type']='application/json';
+  if(!noAuth&&token)headers['X-Emby-Token']=token;
+  const r=await fetch(path,{method,headers,body:data!==undefined?JSON.stringify(data):undefined});
+  let body=null;try{body=await r.json()}catch{}
+  if(!r.ok){const msg=(body&&(body.Message||body.error))||('请求失败 '+r.status);const e=new Error(msg);e.status=r.status;throw e}
+  return body;
+}
+function showTab(tab){
+  const reg=tab==='register';
+  $('#tabLogin').classList.toggle('on',!reg);$('#tabRegister').classList.toggle('on',reg);
+  $('#loginForm').classList.toggle('hidden',reg);$('#registerForm').classList.toggle('hidden',!reg);
+}
+function showView(){const authed=!!token&&!!profile;$('#authView').classList.toggle('hidden',authed);$('#dashView').classList.toggle('hidden',!authed)}
+function stopPoll(){if(pollTimer){clearInterval(pollTimer);pollTimer=null}}
+function fmtTime(sec){return sec?new Date(sec*1000).toLocaleString():'永久有效'}
+function renderProfile(){
+  const p=profile;
+  const blocked=p.Blocked?'<span class="chip bad">'+esc(p.Blocked)+'</span>':'<span class="chip ok">正常</span>';
+  $('#profileBlock').innerHTML=`<div class="kv">
+    <div><span>用户名</span><strong>${esc(p.Name)}</strong></div>
+    <div><span>会员状态</span><strong>${blocked}</strong></div>
+    <div><span>到期时间</span><strong>${fmtTime(p.ExpireAt)}</strong></div>
+    <div><span>QQ</span><strong>${esc(p.Qq||'未填写')}</strong></div>
+  </div>`;
+  renderProvider('115',p.Bindings['115']);
+  renderProvider('guangya',p.Bindings.guangya);
+}
+function renderProvider(prov,b){
+  const bound=b&&b.Bound,cred=b&&b.Credential,ok=bound&&cred;
+  if(prov==='115'){
+    const chip=$('#p115Chip');chip.textContent=ok?'已绑定':(bound?'凭据缺失':'未绑定');chip.className='chip '+(ok?'ok':(bound?'warn':''));
+    $('#p115Desc').textContent=ok?'115 线路已可用，可重新绑定以更新 Cookie。':'绑定后可使用 115 分享线路播放。';
+    $('#p115BindArea').classList.toggle('hidden',ok);
+    $('#p115Unbind').classList.toggle('hidden',!bound&&!cred);
+    if(ok)$('#p115QR').style.display='none';
+  }else{
+    const chip=$('#gyChip');chip.textContent=ok?'已绑定':(bound?'凭据缺失':'未绑定');chip.className='chip '+(ok?'ok':(bound?'warn':''));
+    $('#gyDesc').textContent=ok?'光鸭线路已可用，可重新绑定以更新授权。':'绑定后可播放光鸭线路。';
+    $('#gyBindArea').classList.toggle('hidden',ok);
+    $('#gyUnbind').classList.toggle('hidden',!bound&&!cred);
+    if(ok)$('#gyQR').style.display='none';
+  }
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadProfile(){
+  if(!token){showView();return}
+  try{profile=await api('/member/profile');showView();renderProfile()}
+  catch(e){if(e.status===401||e.status===403){token='';localStorage.removeItem('member_token');profile=null;showView()}else toast(e.message,true)}
+}
+async function doLogin(username,password){
+  const r=await api('/Users/authenticatebyname','POST',{Username:username,Pw:password},true);
+  token=r.AccessToken;localStorage.setItem('member_token',token);
+  await loadProfile();
+}
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button');
+  btn.disabled=true;
+  try{await doLogin(f.get('username').trim(),f.get('password'));toast('登录成功')}catch(err){toast(err.message,true)}finally{btn.disabled=false}
+};
+$('#registerForm').onsubmit=async e=>{
+  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button');
+  if(!regOpen){toast('注册已关闭',true);return}
+  btn.disabled=true;
+  try{
+    const name=f.get('name').trim(),pw=f.get('password');
+    await api('/member/register','POST',{Name:name,Password:pw,Qq:f.get('qq').trim()},true);
+    await doLogin(name,pw);toast('注册成功，已登录');
+  }catch(err){toast(err.message,true)}finally{btn.disabled=false}
+};
+async function logout(){
+  stopPoll();
+  try{if(token)await api('/sessions/logout','POST',{})}catch{}
+  token='';profile=null;localStorage.removeItem('member_token');showView();toast('已退出登录');
+}
+async function bind115Cookie(){
+  const cookie=$('#cookieInput').value.trim();
+  if(!cookie){toast('请粘贴 115 Cookie',true);return}
+  try{const r=await api('/member/bind/115/cookie','POST',{Cookie:cookie});profile.Bindings=r.Bindings;$('#cookieInput').value='';renderProfile();toast('115 绑定成功')}
+  catch(e){toast(e.message,true)}
+}
+async function unbind(provider){
+  if(!confirm('确认解绑该凭据？解绑后对应线路将无法播放。'))return;
+  try{const r=await api('/member/unbind','POST',{Provider:provider});profile.Bindings=r.Bindings;stopPoll();renderProfile();toast('已解绑')}
+  catch(e){toast(e.message,true)}
+}
+async function start115QR(){
+  stopPoll();
+  try{
+    const r=await api('/member/bind/115/qr','POST',{});
+    const box=$('#p115QR');box.style.display='block';
+    const img=$('#p115QRImg');
+    if(r.Image){img.src=r.Image;img.classList.remove('hidden')}else{img.classList.add('hidden')}
+    $('#p115QRContent').textContent=r.Content||'';
+    $('#p115QRStatus').textContent='请使用 115 App 扫码，二维码 5 分钟内有效';
+    let misses=0;
+    pollTimer=setInterval(async()=>{
+      try{
+        const s=await api('/member/bind/115/qr/status','POST',{Token:r.Token});
+        if(s.Bound){
+          stopPoll();profile.Bindings=s.Bindings;renderProfile();toast('115 绑定成功');return;
+        }
+        misses=0;
+        $('#p115QRStatus').textContent=s.Status===1?'已扫码，请在手机上确认':'等待扫码…';
+      }catch(e){
+        misses++;
+        if(e.status===400||misses>=3){stopPoll();$('#p115QRStatus').textContent=e.message;toast(e.message,true)}
+      }
+    },3000);
+  }catch(e){toast(e.message,true)}
+}
+async function startGYQR(){
+  stopPoll();
+  try{
+    const r=await api('/member/bind/guangya/qr','POST',{});
+    const box=$('#gyQR');box.style.display='block';
+    const img=$('#gyQRImg');
+    if(r.Image){img.src=r.Image;img.classList.remove('hidden')}else{img.classList.add('hidden')}
+    if(r.UserCode){$('#gyQRCode').textContent=r.UserCode;$('#gyQRCodeWrap').classList.remove('hidden')}else{$('#gyQRCodeWrap').classList.add('hidden')}
+    const link=$('#gyQRLink');link.href=r.AuthorizationUrl;link.textContent=r.AuthorizationUrl;
+    $('#gyQRStatus').textContent='请打开授权页面或扫码完成登录，页面会自动检测结果';
+    let misses=0;
+    pollTimer=setInterval(async()=>{
+      try{
+        const s=await api('/member/bind/guangya/qr/status','POST',{Token:r.Token});
+        if(s.Bound){
+          stopPoll();profile.Bindings=s.Bindings;renderProfile();toast('光鸭绑定成功');return;
+        }
+        misses=0;
+        $('#gyQRStatus').textContent='等待授权确认…';
+      }catch(e){
+        misses++;
+        if(e.status===400||misses>=3){stopPoll();$('#gyQRStatus').textContent=e.message;toast(e.message,true)}
+      }
+    },Math.max(2,Number(r.Interval)||5)*1000);
+  }catch(e){toast(e.message,true)}
+}
+async function bindGYCredential(){
+  const text=$('#gyInput').value.trim();
+  if(!text){toast('请粘贴光鸭授权 JSON',true);return}
+  let record;try{record=JSON.parse(text)}catch{toast('JSON 格式无效',true);return}
+  try{const r=await api('/member/bind/guangya/credential','POST',{Record:record});profile.Bindings=r.Bindings;$('#gyInput').value='';renderProfile();toast('光鸭绑定成功')}
+  catch(e){toast(e.message,true)}
+}
+(async function init(){
+  try{const r=await api('/member/registration','GET',undefined,true);regOpen=!!r.Open}catch{}
+  if(!regOpen){$('#registerClosed').classList.remove('hidden');$('#registerForm').querySelector('button').disabled=true}
+  await loadProfile();
+})();
+</script>
+</body>
+</html>

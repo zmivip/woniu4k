@@ -43,3 +43,6 @@ secrets/*
 *.sqlite
 *.sqlite3
 postgres-data/
+
+# Local playback member deployment data (keys, bindings, cookies, adapter binary)
+playback/

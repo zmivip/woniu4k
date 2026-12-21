@@ -46,6 +46,11 @@ type memberCenter struct {
 	qrMu   sync.Mutex
 	qr115  map[string]*qr115Session
 	qrGY   map[string]*gyQRSession
+
+	statusMu      sync.Mutex
+	statusCache   map[string]memberStatusEntry
+	statusPending map[string]bool
+	statusSem     chan struct{}
 }
 
 const (
@@ -1231,9 +1236,9 @@ func (a *App) memberTarget(u User, requested string) (string, error) {
 	return name, nil
 }
 
-func (a *App) memberAdminInfo(u User) M {
+func (a *App) memberAdminInfo(u User, refresh bool) M {
 	p := a.memberProfile(u.ID)
-	return M{"ExpireAt": p.ExpireAt, "Disabled": p.Disabled, "Qq": p.Qq, "Bindings": a.memberBindingStatus(u.Name)}
+	return M{"ExpireAt": p.ExpireAt, "Disabled": p.Disabled, "Qq": p.Qq, "Bindings": a.memberBindingStatus(u.Name), "Providers": a.memberProviderStatuses(u.Name, refresh)}
 }
 
 func (a *App) memberProfileDTO(u User) M {
@@ -1241,8 +1246,9 @@ func (a *App) memberProfileDTO(u User) M {
 	out := M{
 		"Id": u.ID, "Name": u.Name, "Admin": u.Admin,
 		"ExpireAt": p.ExpireAt, "Disabled": p.Disabled, "Qq": p.Qq,
-		"Bindings": a.memberBindingStatus(u.Name),
-		"Blocked":  a.memberBlocked(u),
+		"Bindings":  a.memberBindingStatus(u.Name),
+		"Providers": a.memberProviderStatuses(u.Name, false),
+		"Blocked":   a.memberBlocked(u),
 	}
 	return out
 }

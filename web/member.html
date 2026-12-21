@@ -152,9 +152,20 @@ function renderProfile(){
     <div><span>会员状态</span><strong>${blocked}</strong></div>
     <div><span>到期时间</span><strong>${fmtTime(p.ExpireAt)}</strong></div>
     <div><span>QQ</span><strong>${esc(p.Qq||'未填写')}</strong></div>
+    <div><span>115 会员状态</span><strong>${esc(providerStatusText('115',(p.Providers||{})['115']))}</strong></div>
+    <div><span>光鸭会员状态</span><strong>${esc(providerStatusText('guangya',(p.Providers||{}).guangya))}</strong></div>
   </div>`;
   renderProvider('115',p.Bindings['115']);
   renderProvider('guangya',p.Bindings.guangya);
+}
+function providerStatusText(prov,st){
+  if(!st||st.status==='unbound')return '未绑定';
+  const name=prov==='115'?'115':'光鸭';
+  const base={checking:'检测中…',unknown:'未知'};
+  if(st.status==='vip')return name+' VIP'+(st.level?' '+st.level:'')+(st.expire?' · 到期 '+st.expire:'');
+  if(st.status==='expired')return name+' 已过期'+(st.expire?' · '+st.expire:'');
+  if(st.status==='non_vip')return name+' 非会员'+(st.expire?' · '+st.expire:'');
+  return name+' '+(base[st.status]||'未知');
 }
 function renderProvider(prov,b){
   const bound=b&&b.Bound,cred=b&&b.Credential,ok=bound&&cred;

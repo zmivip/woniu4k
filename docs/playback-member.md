@@ -118,7 +118,7 @@ emby.example.com:8443 {
 - 注册：`POST /member/register`，JSON `{ "Name", "Password", "Qq" }`；用户名为 2–24 位字母/数字/下划线/汉字/连字符；密码 6–72 位。注册是否开放由后台“注册设置”或 `MEMBER_REGISTER` 控制。
 - 页面登录使用 Emby 登录接口（`POST /Users/AuthenticateByName` 或 `POST /Users/Authenticate`），获得 `AccessToken` 后访问会员接口；过期或禁用账号登录返回 403 并给出原因。
 - 会员接口（均需 `X-Emby-Token` / `Authorization` 登录态）：
-  - `GET /member/profile`：账号、到期时间、禁用、QQ、绑定状态（不返回任何凭据值）。
+  - `GET /member/profile`：账号、到期时间、禁用、QQ、绑定状态与上游会员状态 `Providers.115` / `Providers.guangya`（不返回任何凭据值）。
   - `POST /member/bind/115/cookie`：`{ "Cookie", "Member"? }`，粘贴 115 Cookie（需含 `UID`/`CID`/`SEID`），先远端校验再加密落盘。
   - `POST /member/bind/115/qr` → `{ "Token", "ExpiresIn", "Content", "Image" }`；轮询 `POST /member/bind/115/qr/status` `{ "Token" }` 完成扫码绑定。
   - `POST /member/bind/guangya/credential`：`{ "Record", "Member"? }`（粘贴 `go-playback` 格式凭据 JSON）。
@@ -127,9 +127,37 @@ emby.example.com:8443 {
   - 普通会员只能操作自己；管理员可通过 `Member` 字段为指定非管理员账号绑定/解绑。
 - 授权桥：`GET /internal/member/authorize?member=<name>&provider=<115|guangya>`（仅回环监听，`Authorization: Bearer <hex(auth.key)>`），仅当账号存在、未禁用、未过期、且（若为普通会员）已有对应绑定记录时返回 `{"allowed":true}`。
 
+### 会员可见库规则（按绑定前缀）
+
+普通会员的媒体库可见范围按绑定情况收窄（对应原 Python `policy.py::binding_policy`）：
+
+| 账号类型 | 可见媒体库 |
+| --- | --- |
+| 管理员、首位管理员、API key | 全部（`Policy.EnableAllFolders=true`） |
+| 未绑定任何凭据的普通会员 | 无 |
+| 已绑定 115 | 库名以 `115-` 开头的媒体库 |
+| 已绑定光鸭 | 库名以 `光鸭-` 开头的媒体库 |
+| 两者都绑定 | 上述两类库的并集 |
+| 已到期或被禁用 | 无（同时登录/令牌校验返回 401/403） |
+
+- 过滤覆盖：库列表（`/Library/VirtualFolders`、`/Library/MediaFolders`、`/Users/{id}/Views`、根节点 `ChildCount` 与 `Configuration.OrderedViews`）、`/Items`（含 `ParentId`、递归、搜索、`/Items/Counts`）、详情、`/Items/{id}/Similar`、`/Items/{id}/PlaybackInfo`、`/Videos/{id}/Stream`、图片（`/Items/{id}/Images/*`）、演员（`/Persons`）、类型（`/Genres`、`/Items/Filters*`）、推荐种子、多版本 `MediaSources`、`/Sessions/Playing*` 上报。
+- 不可见库还原本为 404（媒体/图片/播放源），播放进度上报为 403。
+- `GET /Users/Me`（及用户 DTO）的 `Policy.EnableAllFolders=false`、`Policy.EnabledFolders` 为允许的库 ID 列表。
+- 库名前缀必须完整匹配（如 `115-`、`光鸭-`）；`1150-` 之类不会命中。媒体库改名后即时生效。
+
+### 上游会员状态（115 / 光鸭）
+
+`/member/profile` 与后台用户列表附带各绑定提供方的会员状态（对应原 Python `provider_membership.py`），不暴露任何 Cookie/Token：
+
+- 115：`GET https://passportapi.115.com/app/1.0/web/26.0/user/base_info`（使用该会员的 115 Cookie），`state==1` 时按 `vip_info.level_name`/`vip` 判定：`原石用户/非会员/普通用户` → `non_vip`，其余 → `vip`（附 `level`、`expire`；`errno` 40101032/40101035 或 HTTP 401/403 → `expired`）。
+- 光鸭：`POST https://api.guangyapan.com/assets/v1/get_assets`（`dt: 4`，Bearer token，带设备头与 `X-Client-Id`）；401/403 时用 `refresh_token` 向官方 token 端点换新并重试一次，失败 → `expired`；`vipStatus`/`svipStatus`：2 → `vip`（附东八区日期 `expire`）、3 → `expired`、0/1 → `non_vip`，`code != 0` → `unknown`。
+- 状态值：`vip`、`non_vip`、`expired`、`unknown`（查询失败/上游异常）、`checking`（已排队刷新）、`unbound`（未绑定）。
+- 缓存：内存缓存 6 小时（`memberStatusTTL`）；未命中时接口先返回 `checking` 并异步刷新（并发上限 8，按会员+提供方去重）。`GET /admin/users?refresh=1`（后台“刷新会员状态”按钮）会清空状态缓存后重新查询。
+- 状态仅作展示与运维参考，不参与播放授权判定；缓存为进程内，重启后清空。
+
 ### 管理员端（后台 `/` 的“用户”页）
 
-- 用户列表显示会员状态（到期/禁用/115/光鸭绑定）。
+- 用户列表显示会员状态（到期/禁用/115/光鸭绑定）以及 115/光鸭上游会员状态 chip（`Member.Providers`，颜色区分 `vip/non_vip/expired/checking/unknown`），头部“刷新会员状态”调用 `GET /admin/users?refresh=1`。
 - 行菜单“会员设置”：到期时间（按日期选择，当日 23:59:59 生效；清空为不过期）、禁用开关、QQ。
 - 行菜单“解绑115 / 解绑光鸭”：清除对应绑定与凭据文件（禁用账号时同时撤销 token 与播放记录，并阻止播放与会员桥授权）。
 - 用户页头部“注册设置”：切换会员自助注册开关（`GET/PUT /admin/members/settings`，body `{"RegisterOpen":bool}`）。
@@ -158,6 +186,10 @@ docker compose -f compose.source.yaml exec go-emby sh -c \
 
 # 4. 会员页面
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
+
+# 5. 会员库可见性与上游状态（需先登录获取 token）
+#    GET /Users/Me 中 Policy.EnableAllFolders=false、EnabledFolders 仅含绑定前缀对应的库 ID
+#    GET /admin/users?refresh=1 返回每个会员的 Member.Providers（不含凭据原文）
 ```
 
 ## 7. 安全与运维提示
@@ -166,4 +198,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
 - 会员桥仅允许回环地址，缺失/密钥不足 32 字节时 go-emby 会拒绝启用。
 - 115 Cookie 采用 `base64(nonce8 || XOR(sha256(cookieKey || nonce || counter_BE8)))` 加密存储；解绑/禁用不会保留旧文件。
 - 播放地址签名带 `u`（会员名）与有效期，适配器每次请求实时校验会员状态（到期/禁用即时生效，不依赖缓存）。
+- 会员可见库按 `115-`/`光鸭-` 库名前缀限制，属于展示面收敛；适配器与 `/s`、`/gy/s` 播放授权仍独立校验绑定与到期/禁用状态。
+- 上游会员状态查询会携带该会员凭据访问 115/光鸭官方接口，结果只在内存缓存 6 小时且不落盘、不回显凭据。
 - 公网使用 IP:8097 为明文 HTTP；建议改为 HTTPS 域名反代后再设 `PUBLIC_STREAM_BASE=https://...`。

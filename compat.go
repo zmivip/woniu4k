@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -256,7 +257,7 @@ func (a *App) viewerDTO(x Item, r *http.Request, u User) M {
 }
 func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) {
 	x, e := a.item(i)
-	if e != nil {
+	if e != nil || !a.memberSeeLibrary(u, x.Lib) {
 		fail(w, 404, "媒体不存在")
 		return
 	}
@@ -274,6 +275,21 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 		group := a.versionGrouping()
 		filter = "id IN (SELECT id FROM candidates) AND kind=? AND " + group + "<>(SELECT " + group + " FROM items WHERE id=?)"
 		filter, filterArgs = a.mergeWhere(filter, filterArgs)
+	}
+	if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
+		if len(allowed) == 0 {
+			respond(w, M{"Items": []M{}, "TotalRecordCount": 0})
+			return
+		}
+		ids := make([]string, 0, len(allowed))
+		for id := range allowed {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		filter += " AND lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+		for _, id := range ids {
+			filterArgs = append(filterArgs, id)
+		}
 	}
 	params := []any{x.ID, x.Kind, x.Year, x.ID, x.Kind, x.ID}
 	params = append(params, filterArgs...)
@@ -308,6 +324,13 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 func (a *App) orderedViews() []string {
 	out := []string{}
 	for _, l := range a.libraries() {
+		out = append(out, l["Id"].(string))
+	}
+	return out
+}
+func (a *App) orderedViewsFor(u User) []string {
+	out := []string{}
+	for _, l := range a.librariesFor(u) {
 		out = append(out, l["Id"].(string))
 	}
 	return out

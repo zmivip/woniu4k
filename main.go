@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,19 +206,28 @@ func (a *App) auth(r *http.Request) (User, error) {
 }
 func (a *App) userDTO(u User) M {
 	disabled := false
-	if !u.Admin && !u.First {
+	enableAllFolders := true
+	enabledFolders := []string{}
+	if !u.Admin && !u.First && !u.API {
 		disabled = a.memberProfile(u.ID).Disabled
+		enableAllFolders = false
+		if set, restricted := a.memberAllowedLibrarySet(u); restricted {
+			for id := range set {
+				enabledFolders = append(enabledFolders, id)
+			}
+			sort.Strings(enabledFolders)
+		}
 	}
 	return M{"Id": u.ID, "Name": u.Name, "ServerId": a.serverID, "HasPassword": true, "HasConfiguredPassword": true, "HasConfiguredEasyPassword": false,
 		"Policy": M{"IsAdministrator": u.Admin, "IsDisabled": disabled, "IsHidden": true, "IsHiddenRemotely": true, "IsHiddenFromUnusedDevices": true,
 			"EnableMediaPlayback": a.canPlay(u.ID), "EnableVideoPlaybackTranscoding": false, "EnableAudioPlaybackTranscoding": false, "EnablePlaybackRemuxing": false,
 			"EnableContentDeletion": false, "EnableContentDownloading": false, "EnableSubtitleDownloading": false, "EnableSubtitleManagement": false, "EnableSyncTranscoding": false,
-			"EnableAllFolders": true, "EnableAllDevices": true, "EnableAllChannels": false, "EnableRemoteAccess": true,
+			"EnableAllFolders": enableAllFolders, "EnableAllDevices": true, "EnableAllChannels": false, "EnableRemoteAccess": true,
 			"EnableRemoteControlOfOtherUsers": false, "EnableSharedDeviceControl": false, "EnableLiveTvAccess": false, "EnableLiveTvManagement": false,
 			"EnablePublicSharing": false, "EnableMediaConversion": false, "EnableUserPreferenceAccess": false,
-			"BlockedTags": []string{}, "IncludeTags": []string{}, "AccessSchedules": []M{}, "BlockUnratedItems": []string{}, "EnabledFolders": []string{}, "EnabledDevices": []string{}, "EnabledChannels": []string{}, "ExcludedSubFolders": []string{}, "EnableContentDeletionFromFolders": []string{},
+			"BlockedTags": []string{}, "IncludeTags": []string{}, "AccessSchedules": []M{}, "BlockUnratedItems": []string{}, "EnabledFolders": enabledFolders, "EnabledDevices": []string{}, "EnabledChannels": []string{}, "ExcludedSubFolders": []string{}, "EnableContentDeletionFromFolders": []string{},
 			"RemoteClientBitrateLimit": 0, "InvalidLoginAttemptCount": 0, "SimultaneousStreamLimit": u.Max},
-		"Configuration": M{"OrderedViews": a.orderedViews(), "DisplayMissingEpisodes": false, "PlayDefaultAudioTrack": true, "SubtitleMode": "Smart",
+		"Configuration": M{"OrderedViews": a.orderedViewsFor(u), "DisplayMissingEpisodes": false, "PlayDefaultAudioTrack": true, "SubtitleMode": "Smart",
 			"LatestItemsExcludes": []string{}, "MyMediaExcludes": []string{}, "HidePlayedInLatest": false, "HidePlayedInMoreLikeThis": false, "HidePlayedInSuggestions": false,
 			"RememberAudioSelections": false, "RememberSubtitleSelections": false, "EnableNextEpisodeAutoPlay": true, "ResumeRewindSeconds": 0, "IntroSkipMode": "ShowButton", "EnableLocalPassword": false},
 		"FirstAdmin": u.First, "MaxDevices": u.Max}
@@ -550,7 +560,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/library/virtualfolders" {
-		respond(w, a.libraries())
+		respond(w, a.librariesFor(u))
 		return
 	}
 	if l == "/library/refresh" && r.Method == "POST" {
@@ -564,9 +574,15 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if l == "/items/counts" {
 		m := M{}
+		allowed, restricted := a.memberAllowedLibrarySet(u)
 		for k, v := range map[string]string{"MovieCount": "Movie", "EpisodeCount": "Episode", "SeriesCount": "Series"} {
 			var n int
-			a.db.QueryRow("SELECT count(*) FROM items WHERE kind=?", v).Scan(&n)
+			if restricted {
+				where, args := memberScopeLibraries("kind=?", []any{v}, allowed)
+				a.db.QueryRow("SELECT count(*) FROM items WHERE "+where, args...).Scan(&n)
+			} else {
+				a.db.QueryRow("SELECT count(*) FROM items WHERE kind=?", v).Scan(&n)
+			}
 			m[k] = n
 		}
 		respond(w, m)
@@ -595,6 +611,12 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if b.ItemId == "" {
 			a.db.QueryRow("SELECT item FROM plays WHERE user_id=? AND device=?", u.ID, u.Device).Scan(&b.ItemId)
+		}
+		if b.ItemId != "" && l != "/sessions/playing/stopped" {
+			if x, err := a.item(b.ItemId); err == nil && !a.memberSeeLibrary(u, x.Lib) {
+				fail(w, 403, "媒体不存在")
+				return
+			}
 		}
 		if l == "/sessions/playing/stopped" {
 			a.db.Exec("DELETE FROM plays WHERE user_id=? AND device=?", u.ID, u.Device)
@@ -644,7 +666,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				a.password(w, r, u, uid)
 				return
 			case "views":
-				respond(w, M{"Items": a.libraryDTOs(), "TotalRecordCount": len(a.libraries())})
+				libs := a.libraryDTOsFor(u)
+				respond(w, M{"Items": libs, "TotalRecordCount": len(libs)})
 				return
 			case "items":
 				if len(s) > 4 && strings.ToLower(s[4]) != "latest" && strings.ToLower(s[4]) != "resume" {
@@ -678,7 +701,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				a.playback(w, r, u, s[2])
 				return
 			case "images":
-				a.poster(w, r, s[2])
+				a.poster(w, r, u, s[2])
 				return
 			case "refresh":
 				if !u.API && !u.Admin {
@@ -710,7 +733,8 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	fail(w, 404, "未实现此接口")
 }
-func (a *App) users() []M {
+func (a *App) users() []M { return a.usersWithRefresh(false) }
+func (a *App) usersWithRefresh(refresh bool) []M {
 	out := []M{}
 	rows, e := a.db.Query("SELECT id,name,hash,admin,first_admin,max_devices FROM users ORDER BY first_admin DESC,name")
 	if e != nil {
@@ -721,7 +745,7 @@ func (a *App) users() []M {
 		var u User
 		if rows.Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max) == nil {
 			dto := a.userDTO(u)
-			dto["Member"] = a.memberAdminInfo(u)
+			dto["Member"] = a.memberAdminInfo(u, refresh)
 			var last int64
 			a.db.QueryRow("SELECT last_login FROM user_logins WHERE user_id=?", u.ID).Scan(&last)
 			dto["LastLoginDate"] = last
@@ -866,7 +890,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		a.userIdentity(w, r)
 	case "/admin/users":
 		if r.Method == "GET" {
-			respond(w, a.users())
+			refresh := q(r, "refresh") == "1" || strings.EqualFold(q(r, "refresh"), "true")
+			respond(w, a.usersWithRefresh(refresh))
 			return
 		}
 		var b struct {
@@ -1152,7 +1177,7 @@ func (a *App) source(x Item, t string) M {
 }
 func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 	if i == "root" || i == a.serverID {
-		respond(w, a.rootDTO())
+		respond(w, a.rootDTO(u))
 		return
 	}
 	if strings.HasPrefix(i, "person-") {
@@ -1161,12 +1186,16 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 	}
 	x, e := a.item(i)
 	if e != nil {
-		for _, v := range a.libraryDTOs() {
+		for _, v := range a.libraryDTOsFor(u) {
 			if v["Id"] == i {
 				respond(w, v)
 				return
 			}
 		}
+		fail(w, 404, "媒体不存在")
+		return
+	}
+	if !a.memberSeeLibrary(u, x.Lib) {
 		fail(w, 404, "媒体不存在")
 		return
 	}
@@ -1191,8 +1220,10 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 	where := "1=1"
 	resume := strings.HasSuffix(strings.ToLower(r.URL.Path), "/resume") || strings.Contains(strings.ToLower(q(r, "Filters")), "isresumable")
 	args := []any{}
+	allowedLibs, libRestricted := a.memberAllowedLibrarySet(u)
 	if !resume && !latest && (parentlessBrowse(r) || libraryTypes(r)) {
-		respond(w, M{"Items": a.libraryDTOs(), "TotalRecordCount": len(a.libraries()), "StartIndex": 0})
+		libs := a.libraryDTOsFor(u)
+		respond(w, M{"Items": libs, "TotalRecordCount": len(libs), "StartIndex": 0})
 		return
 	}
 	if resume {
@@ -1203,7 +1234,8 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 	if parent == "root" || parent == a.serverID {
 		parent = ""
 		if !strings.EqualFold(q(r, "Recursive"), "true") && q(r, "IncludeItemTypes") == "" {
-			respond(w, M{"Items": a.libraryDTOs(), "TotalRecordCount": len(a.libraries()), "StartIndex": 0})
+			libs := a.libraryDTOsFor(u)
+			respond(w, M{"Items": libs, "TotalRecordCount": len(libs), "StartIndex": 0})
 			return
 		}
 	}
@@ -1269,6 +1301,9 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 			args = append(args, strings.ToLower(s)+"%")
 		}
 		where += " AND (" + clause + ")"
+	}
+	if libRestricted {
+		where, args = memberScopeLibraries(where, args, allowedLibs)
 	}
 	if kinds := q(r, "IncludeItemTypes"); kinds != "" {
 		parts := strings.Split(kinds, ",")
@@ -1369,7 +1404,7 @@ func (a *App) reserve(u User, item string) error {
 }
 func (a *App) playback(w http.ResponseWriter, r *http.Request, u User, i string) {
 	x, e := a.item(i)
-	if e != nil || x.URL == "" {
+	if e != nil || x.URL == "" || !a.memberSeeLibrary(u, x.Lib) {
 		fail(w, 404, "无可播放源")
 		return
 	}
@@ -1392,6 +1427,10 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 		return
 	}
 	x = a.streamItem(x, r)
+	if !a.memberSeeLibrary(u, x.Lib) {
+		fail(w, 404, "无可播放源")
+		return
+	}
 	if !u.API {
 		if e = a.reserve(u, x.ID); e != nil {
 			fail(w, 403, e.Error())
@@ -1440,7 +1479,18 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 	w.Header().Set("Location", target.String())
 	w.WriteHeader(http.StatusFound)
 }
-func (a *App) poster(w http.ResponseWriter, r *http.Request, i string) { a.serveImage(w, r, i) }
+func (a *App) poster(w http.ResponseWriter, r *http.Request, u User, i string) {
+	if x, e := a.item(i); e == nil {
+		if !a.memberSeeLibrary(u, x.Lib) {
+			fail(w, 404, "图片不存在")
+			return
+		}
+	} else if !a.memberSeeLibrary(u, i) {
+		fail(w, 404, "图片不存在")
+		return
+	}
+	a.serveImage(w, r, i)
+}
 func (a *App) backup() (string, error) {
 	p := "/app/backups/emby-" + time.Now().UTC().Format("20060102T150405.000000000") + ".dump"
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)

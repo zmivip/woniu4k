@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -436,8 +437,12 @@ func (a *App) serveImage(w http.ResponseWriter, r *http.Request, i string) {
 	}
 	http.ServeFile(w, r, path)
 }
-func (a *App) rootDTO() M {
-	return M{"Id": "root", "Name": "媒体库", "Type": "UserRootFolder", "IsFolder": true, "DisplayPreferencesId": "root", "SortName": "媒体库", "ExternalUrls": []M{}, "ProviderIds": M{}, "Taglines": []string{}, "RemoteTrailers": []M{}, "ServerId": a.serverID, "ChildCount": len(a.libraries()), "ImageTags": M{}, "BackdropImageTags": []string{}, "UserData": M{"Played": false, "IsFavorite": false}}
+func (a *App) rootDTO(users ...User) M {
+	count := len(a.libraries())
+	if len(users) > 0 {
+		count = len(a.librariesFor(users[0]))
+	}
+	return M{"Id": "root", "Name": "媒体库", "Type": "UserRootFolder", "IsFolder": true, "DisplayPreferencesId": "root", "SortName": "媒体库", "ExternalUrls": []M{}, "ProviderIds": M{}, "Taglines": []string{}, "RemoteTrailers": []M{}, "ServerId": a.serverID, "ChildCount": count, "ImageTags": M{}, "BackdropImageTags": []string{}, "UserData": M{"Played": false, "IsFavorite": false}}
 }
 func setQuery(r *http.Request, k, v string) {
 	qv := r.URL.Query()
@@ -461,11 +466,12 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 		return false
 	}
 	if l == "/library/mediafolders" {
-		respond(w, M{"Items": a.libraryDTOs(), "TotalRecordCount": len(a.libraries()), "StartIndex": 0})
+		libs := a.libraryDTOsFor(u)
+		respond(w, M{"Items": libs, "TotalRecordCount": len(libs), "StartIndex": 0})
 		return true
 	}
 	if len(parts) == 4 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "items") && strings.EqualFold(parts[3], "root") {
-		respond(w, a.rootDTO())
+		respond(w, a.rootDTO(u))
 		return true
 	}
 	if len(parts) == 3 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "groupingoptions") {
@@ -504,7 +510,7 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 		return true
 	}
 	if l == "/persons" {
-		a.persons(w, r)
+		a.persons(w, r, u)
 		return true
 	}
 	if len(parts) >= 2 && strings.EqualFold(parts[0], "persons") {
@@ -524,12 +530,30 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 		return true
 	}
 	if l == "/genres" || l == "/items/filters" || l == "/items/filters2" {
-		a.genres(w, r, l == "/genres")
+		a.genres(w, r, u, l == "/genres")
 		return true
 	}
 	if l == "/movies/recommendations" {
 		var seed, name string
-		err := a.db.QueryRow("SELECT i.id,i.name FROM items i JOIN userdata d ON d.item=i.id LEFT JOIN resume_activity ra ON ra.item=i.id AND ra.user_id=d.user_id WHERE d.user_id=? AND (d.played=1 OR d.position>0) AND i.kind='Movie' AND (?='' OR i.lib=?) ORDER BY ra.updated DESC,i.id LIMIT 1", u.ID, q(r, "ParentId"), q(r, "ParentId")).Scan(&seed, &name)
+		seedSQL := "SELECT i.id,i.name FROM items i JOIN userdata d ON d.item=i.id LEFT JOIN resume_activity ra ON ra.item=i.id AND ra.user_id=d.user_id WHERE d.user_id=? AND (d.played=1 OR d.position>0) AND i.kind='Movie' AND (?='' OR i.lib=?)"
+		seedArgs := []any{u.ID, q(r, "ParentId"), q(r, "ParentId")}
+		if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
+			if len(allowed) == 0 {
+				respond(w, []M{})
+				return true
+			}
+			ids := make([]string, 0, len(allowed))
+			for id := range allowed {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			seedSQL += " AND i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+			for _, id := range ids {
+				seedArgs = append(seedArgs, id)
+			}
+		}
+		seedSQL += " ORDER BY ra.updated DESC,i.id LIMIT 1"
+		err := a.db.QueryRow(seedSQL, seedArgs...).Scan(&seed, &name)
 		if err != nil {
 			respond(w, []M{})
 			return true
@@ -577,7 +601,7 @@ func (a *App) personDetail(w http.ResponseWriter, r *http.Request, i string) {
 	}
 	respond(w, a.personDTO(i, name))
 }
-func (a *App) persons(w http.ResponseWriter, r *http.Request) {
+func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 	where := "1=1"
 	if a.hideMissingActors() {
 		where += " AND EXISTS (SELECT 1 FROM item_people visible WHERE visible.person=item_people.person AND visible.thumb<>'' AND NOT EXISTS (SELECT 1 FROM actor_image_failures f WHERE f.person=visible.person AND f.path=visible.thumb AND f.expires>extract(epoch from now())))"
@@ -590,6 +614,23 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request) {
 	if p := q(r, "PersonIds"); p != "" {
 		where += " AND person=?"
 		args = append(args, p)
+	}
+	if len(users) > 0 {
+		if allowed, restricted := a.memberAllowedLibrarySet(users[0]); restricted {
+			if len(allowed) == 0 {
+				respond(w, M{"Items": []M{}, "TotalRecordCount": 0, "StartIndex": 0, "HasMore": false})
+				return
+			}
+			ids := make([]string, 0, len(allowed))
+			for id := range allowed {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			where += " AND person IN (SELECT ip.person FROM item_people ip JOIN items i ON i.id=ip.item WHERE i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + "))"
+			for _, id := range ids {
+				args = append(args, id)
+			}
+		}
 	}
 	limit, _ := strconv.Atoi(q(r, "Limit"))
 	if limit <= 0 || limit > 200 {
@@ -667,8 +708,32 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request) {
 	respond(w, M{"Items": out, "TotalRecordCount": p.Count, "StartIndex": p.Position, "NextCursor": next, "HasMore": more})
 
 }
-func (a *App) genres(w http.ResponseWriter, r *http.Request, list bool) {
-	rows, e := a.db.Query("SELECT DISTINCT g.genre FROM item_genres g JOIN items i ON i.id=g.item WHERE (?='' OR i.lib=?) ORDER BY g.genre", q(r, "ParentId"), q(r, "ParentId"))
+func (a *App) genres(w http.ResponseWriter, r *http.Request, u User, list bool) {
+	query := "SELECT DISTINCT g.genre FROM item_genres g JOIN items i ON i.id=g.item WHERE (?='' OR i.lib=?)"
+	args := []any{q(r, "ParentId"), q(r, "ParentId")}
+	if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
+		if len(allowed) == 0 {
+			if list {
+				respond(w, M{"Items": []M{}, "TotalRecordCount": 0, "StartIndex": 0})
+			} else if strings.HasSuffix(strings.ToLower(r.URL.Path), "filters2") {
+				respond(w, M{"Genres": []M{}, "Tags": []string{}})
+			} else {
+				respond(w, M{"Genres": []string{}, "Tags": []string{}, "Years": []int{}, "OfficialRatings": []string{}})
+			}
+			return
+		}
+		ids := make([]string, 0, len(allowed))
+		for id := range allowed {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		query += " AND i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+		for _, id := range ids {
+			args = append(args, id)
+		}
+	}
+	query += " ORDER BY g.genre"
+	rows, e := a.db.Query(query, args...)
 	if e != nil {
 		fail(w, 500, "类型查询失败")
 		return

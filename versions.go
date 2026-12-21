@@ -65,6 +65,9 @@ func (a *App) versionSources(x Item, r *http.Request, u User, display bool) []M 
 		versions = a.versions(x)
 	}
 	for _, v := range versions {
+		if !a.memberSeeLibrary(u, v.Lib) {
+			continue
+		}
 		m := a.viewerSource(v, r, u)
 		m["Name"] = filepath.Base(v.Path)
 		m["ItemId"] = v.ID

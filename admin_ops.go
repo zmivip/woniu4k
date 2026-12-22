@@ -593,6 +593,16 @@ func (a *App) siteNotice() string {
 	return v
 }
 
+// validSiteName validates the display name shared by the site and enhancement
+// settings endpoints.
+func validSiteName(raw string) (string, bool) {
+	name := strings.TrimSpace(raw)
+	if name == "" || len(name) > 128 || strings.ContainsAny(name, "\r\n\x00<>") {
+		return "", false
+	}
+	return name, true
+}
+
 func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -620,8 +630,8 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if b.ServerName != nil {
-			name := strings.TrimSpace(*b.ServerName)
-			if name == "" || len(name) > 128 || strings.ContainsAny(name, "\r\n\x00<>") {
+			name, ok := validSiteName(*b.ServerName)
+			if !ok {
 				fail(w, 400, "站点名称需为 1–128 个字符，且不能包含换行或尖括号")
 				return
 			}

@@ -48,7 +48,8 @@ func (a *App) gatewayFor(targetURL string) http.Handler {
 					fail(w, 400, "invalid video path")
 					return
 				}
-				if _, e = a.item(parts[2]); e != nil {
+				x, err := a.item(parts[2])
+				if err != nil || !a.memberSeeLibrary(u, x.Lib) {
 					fail(w, 404, "媒体不存在")
 					return
 				}

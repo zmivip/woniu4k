@@ -191,7 +191,8 @@ func (a *App) checkPlayback(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid playback path")
 		return
 	}
-	if _, e = a.item(parts[1]); e != nil {
+	x, e := a.item(parts[1])
+	if e != nil || !a.memberSeeLibrary(u, x.Lib) {
 		fail(w, 404, "媒体不存在")
 		return
 	}
@@ -199,8 +200,6 @@ func (a *App) checkPlayback(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, e.Error())
 		return
 	}
-	if x, err := a.item(parts[1]); err == nil {
-		a.logPlayback(clone, u, x)
-	}
+	a.logPlayback(clone, u, x)
 	w.WriteHeader(http.StatusNoContent)
 }

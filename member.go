@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -62,6 +63,12 @@ const (
 )
 
 var memberNamePattern = regexp.MustCompile(`^[A-Za-z0-9_\p{Han}-]{2,24}$`)
+
+// validMemberName reports whether name is safe to use as a member key and as
+// part of the binding/credential file paths.
+func validMemberName(name string) bool {
+	return memberNamePattern.MatchString(name) && !strings.EqualFold(name, "default") && !strings.EqualFold(name, "__ME__")
+}
 
 // Upstream endpoints are variables so tests can point them at local servers.
 var (
@@ -151,7 +158,11 @@ func (a *App) memberProfile(uid string) memberProfile {
 func (a *App) memberBlockedUID(uid string) string {
 	var expireAt, disabled int64
 	if e := a.db.QueryRow("SELECT expire_at,disabled FROM member_profile WHERE user_id=?", uid).Scan(&expireAt, &disabled); e != nil {
-		return ""
+		if errors.Is(e, sql.ErrNoRows) {
+			return ""
+		}
+		// Fail closed: a database error must not lift an expiry or disable.
+		return "账号状态查询失败"
 	}
 	if disabled != 0 {
 		return "账号已被禁用"
@@ -232,12 +243,15 @@ type bindingProvider struct {
 }
 
 func (m *memberCenter) bindingPath(member string) string {
+	if !validMemberName(member) {
+		return ""
+	}
 	return filepath.Join(m.dataDir, "bindings", member+".json")
 }
 
 func (m *memberCenter) readBinding(member string) (bindingRecord, error) {
 	rec := bindingRecord{Member: member, Providers: map[string]bindingProvider{}}
-	if !memberNamePattern.MatchString(member) {
+	if !validMemberName(member) {
 		return rec, errors.New("无效会员名")
 	}
 	raw, err := os.ReadFile(m.bindingPath(member))
@@ -257,7 +271,7 @@ func (m *memberCenter) readBinding(member string) (bindingRecord, error) {
 }
 
 func (m *memberCenter) writeBinding(rec bindingRecord) error {
-	if !memberNamePattern.MatchString(rec.Member) {
+	if !validMemberName(rec.Member) {
 		return errors.New("无效会员名")
 	}
 	if rec.Providers == nil {
@@ -289,11 +303,38 @@ func (m *memberCenter) removeProvider(member, provider string) error {
 }
 
 func (m *memberCenter) cookie115Path(member string) string {
+	if !validMemberName(member) {
+		return ""
+	}
 	return filepath.Join(m.cookieDir, member+".ck.enc")
 }
 
 func (m *memberCenter) gyCredentialPath(member string) string {
+	if !validMemberName(member) {
+		return ""
+	}
 	return filepath.Join(m.gyDir, "users", member+".json")
+}
+
+// deleteMemberFiles removes all on-disk membership artifacts for a deleted
+// user so a future account with the same name cannot inherit them.
+func (a *App) deleteMemberFiles(member string) {
+	if a.member == nil || !validMemberName(member) {
+		return
+	}
+	m := a.member
+	m.fileMu.Lock()
+	defer m.fileMu.Unlock()
+	for _, p := range []string{
+		m.bindingPath(member),
+		m.cookie115Path(member),
+		m.gyCredentialPath(member),
+		filepath.Join(m.gyDir, member+".json"),
+	} {
+		if p != "" {
+			_ = os.Remove(p)
+		}
+	}
 }
 
 func regularFile(path string) bool {
@@ -311,7 +352,7 @@ func (a *App) memberBindingStatus(member string) M {
 		"115":     M{"Bound": false, "Credential": false, "BoundAt": int64(0)},
 		"guangya": M{"Bound": false, "Credential": false, "BoundAt": int64(0)},
 	}
-	if a.member == nil || !memberNamePattern.MatchString(member) {
+	if a.member == nil || !validMemberName(member) {
 		return out
 	}
 	rec, _ := a.member.readBinding(member)
@@ -650,6 +691,9 @@ func (a *App) saveGuangyaCredential(member string, record gyCredentialFile) erro
 	if a.member == nil {
 		return errors.New("会员中心未配置")
 	}
+	if !validMemberName(member) {
+		return errors.New("无效会员名")
+	}
 	raw, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -677,20 +721,29 @@ func (a *App) unbindProvider(member, provider string) error {
 	if a.member == nil {
 		return errors.New("会员中心未配置")
 	}
+	if !validMemberName(member) {
+		return errors.New("无效会员名")
+	}
 	if provider != "115" && provider != "guangya" {
 		return errors.New("未知绑定类型")
 	}
 	m := a.member
 	m.fileMu.Lock()
 	defer m.fileMu.Unlock()
+	if err := m.removeProvider(member, provider); err != nil {
+		return err
+	}
 	path := m.cookie115Path(member)
 	if provider == "guangya" {
 		path = m.gyCredentialPath(member)
 	}
+	if path == "" {
+		return errors.New("无效会员名")
+	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return errors.New("删除凭据失败")
 	}
-	return m.removeProvider(member, provider)
+	return nil
 }
 
 // ---- QR / device flow sessions ----
@@ -872,6 +925,9 @@ func (m *memberCenter) poll115QR(member, token string) (M, error) {
 }
 
 func (m *memberCenter) persist115Cookie(member, cookie string) error {
+	if !validMemberName(member) {
+		return errors.New("无效会员名")
+	}
 	if err := validate115CookieFormat(cookie); err != nil {
 		return err
 	}
@@ -1101,6 +1157,9 @@ func (m *memberCenter) pollGuangyaQR(member, token string) (M, error) {
 }
 
 func (m *memberCenter) validateAndSaveGYRecord(member string, record *gyCredentialFile) error {
+	if !validMemberName(member) {
+		return errors.New("无效会员名")
+	}
 	headers := map[string]string{}
 	for k, v := range record.State.Headers {
 		headers[k] = v
@@ -1143,12 +1202,13 @@ func (a *App) memberRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.loginMu.Lock()
-	ip := strings.Split(r.RemoteAddr, ":")[0]
-	key := "reg:" + ip
+	now := time.Now()
+	a.pruneAttemptsLocked(now)
+	key := "reg:" + clientIP(r)
 	ts := a.attempts[key]
 	recent := ts[:0]
 	for _, t := range ts {
-		if time.Since(t) < time.Minute {
+		if now.Sub(t) < time.Minute {
 			recent = append(recent, t)
 		}
 	}
@@ -1157,19 +1217,19 @@ func (a *App) memberRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "注册过于频繁，请稍后再试")
 		return
 	}
-	a.attempts[key] = append(recent, time.Now())
+	a.attempts[key] = append(recent, now)
 	a.loginMu.Unlock()
 	var b struct{ Name, Password, Qq string }
 	if !body(w, r, &b) {
 		return
 	}
 	name := strings.TrimSpace(b.Name)
-	if !memberNamePattern.MatchString(name) || strings.EqualFold(name, "default") || strings.EqualFold(name, "__ME__") {
+	if !validMemberName(name) {
 		fail(w, http.StatusBadRequest, "用户名需为 2–24 位字母、数字、中文、下划线或短横线")
 		return
 	}
-	if len(b.Password) < 6 || len(b.Password) > 72 {
-		fail(w, http.StatusBadRequest, "密码需要 6–72 字节")
+	if len(b.Password) < 10 || len(b.Password) > 72 {
+		fail(w, http.StatusBadRequest, "密码需要 10–72 字节")
 		return
 	}
 	qq := strings.TrimSpace(b.Qq)
@@ -1221,10 +1281,13 @@ func (a *App) memberTarget(u User, requested string) (string, error) {
 		if !u.Admin {
 			return "", errors.New("只能管理自己的会员绑定")
 		}
-		if !memberNamePattern.MatchString(requested) {
+		if !validMemberName(requested) {
 			return "", errors.New("无效会员名")
 		}
 		name = requested
+	}
+	if !validMemberName(name) {
+		return "", errors.New("无效会员名")
 	}
 	var admin bool
 	if e := a.db.QueryRow("SELECT admin FROM users WHERE name=?", name).Scan(&admin); e != nil {
@@ -1473,7 +1536,7 @@ func (a *App) adminMemberUnbind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(b.Name)
-	if !memberNamePattern.MatchString(name) {
+	if !validMemberName(name) {
 		fail(w, http.StatusBadRequest, "无效会员名")
 		return
 	}
@@ -1516,7 +1579,7 @@ func (a *App) adminMemberSettings(w http.ResponseWriter, r *http.Request) {
 // a user, so the adapters keep resolving the member by name.
 func (a *App) memberRename(oldName, newName string) {
 	m := a.member
-	if m == nil || oldName == newName || !memberNamePattern.MatchString(oldName) || !memberNamePattern.MatchString(newName) {
+	if m == nil || oldName == newName || !validMemberName(oldName) || !validMemberName(newName) {
 		return
 	}
 	m.fileMu.Lock()

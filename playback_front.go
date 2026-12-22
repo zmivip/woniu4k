@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,8 +68,6 @@ type gyAllowEntry struct {
 	FID      string `json:"share_fid"`
 	Size     int64  `json:"size"`
 }
-
-var playbackMemberName = regexp.MustCompile(`^[A-Za-z0-9_\p{Han}-]{2,24}$`)
 
 func envOn(k string) bool {
 	v := strings.TrimSpace(os.Getenv(k))
@@ -492,7 +489,7 @@ func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
 	if provider != "115" && provider != "guangya" {
 		return false
 	}
-	if !playbackMemberName.MatchString(member) || member == "default" || member == "__ME__" {
+	if !validMemberName(member) {
 		return false
 	}
 	var uid string

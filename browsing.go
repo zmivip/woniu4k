@@ -483,6 +483,10 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 		return true
 	}
 	if strings.HasPrefix(l, "/displaypreferences/") {
+		if len(parts) < 2 {
+			fail(w, 400, "无效显示偏好")
+			return true
+		}
 		respond(w, M{"Id": parts[1], "SortBy": "SortName", "SortOrder": "Ascending", "ViewType": "Poster", "CustomPrefs": M{}, "RememberIndexing": false, "RememberSorting": true})
 		return true
 	}
@@ -518,6 +522,10 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 		if !strings.HasPrefix(i, "person-") {
 			i = personID(i)
 		}
+		if !a.personVisible(u, i) {
+			fail(w, 404, "演员不存在")
+			return true
+		}
 		if len(parts) >= 4 && strings.EqualFold(parts[2], "images") {
 			clone := r.Clone(r.Context())
 			v := *r.URL
@@ -525,7 +533,7 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 			clone.URL.Path = "/Items/" + i + "/Images/" + parts[3]
 			a.serveImage(w, clone, i)
 		} else {
-			a.personDetail(w, r, i)
+			a.personDetail(w, r, u, i)
 		}
 		return true
 	}
@@ -586,20 +594,59 @@ type jsonCapture struct {
 func (c *jsonCapture) Header() http.Header         { return c.header }
 func (c *jsonCapture) Write(b []byte) (int, error) { return c.buf.Write(b) }
 func (c *jsonCapture) WriteHeader(int)             {}
-func (a *App) personDTO(i, name string) M {
+func (a *App) personDTO(u User, i, name string) M {
 	m := M{"Id": i, "Name": name, "Type": "Person", "ServerId": a.serverID, "IsFolder": false, "ImageTags": a.libraryImageTags(i), "BackdropImageTags": []string{}, "Overview": "", "PrimaryImageAspectRatio": 2.0 / 3, "UserData": M{"Played": false, "IsFavorite": false}}
 	var n int
-	a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=?", i).Scan(&n)
+	if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
+		if len(allowed) > 0 {
+			ids := make([]string, 0, len(allowed))
+			for id := range allowed {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			args := []any{i}
+			for _, id := range ids {
+				args = append(args, id)
+			}
+			a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+strings.TrimRight(strings.Repeat("?,", len(ids)), ",")+"))", args...).Scan(&n)
+		}
+	} else {
+		a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=?", i).Scan(&n)
+	}
 	m["MovieCount"] = n
 	return m
 }
-func (a *App) personDetail(w http.ResponseWriter, r *http.Request, i string) {
+
+// personVisible reports whether the person appears in at least one library
+// visible to the requesting member.
+func (a *App) personVisible(u User, i string) bool {
+	allowed, restricted := a.memberAllowedLibrarySet(u)
+	if !restricted {
+		return true
+	}
+	if len(allowed) == 0 {
+		return false
+	}
+	ids := make([]string, 0, len(allowed))
+	for id := range allowed {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	args := []any{i}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	var n int
+	return a.db.QueryRow("SELECT 1 FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+strings.TrimRight(strings.Repeat("?,", len(ids)), ",")+")) LIMIT 1", args...).Scan(&n) == nil
+}
+
+func (a *App) personDetail(w http.ResponseWriter, r *http.Request, u User, i string) {
 	var name string
-	if a.db.QueryRow("SELECT name FROM item_people WHERE person=? LIMIT 1", i).Scan(&name) != nil {
+	if a.db.QueryRow("SELECT name FROM item_people WHERE person=? LIMIT 1", i).Scan(&name) != nil || !a.personVisible(u, i) {
 		fail(w, 404, "演员不存在")
 		return
 	}
-	respond(w, a.personDTO(i, name))
+	respond(w, a.personDTO(u, i, name))
 }
 func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 	where := "1=1"

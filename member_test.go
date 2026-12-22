@@ -73,7 +73,7 @@ func memberUser(t *testing.T, a *App, name string) User {
 
 func registerMember(t *testing.T, a *App, name string) User {
 	t.Helper()
-	w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": name, "Password": "secret123", "Qq": "10001"})
+	w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": name, "Password": "secret12345", "Qq": "10001"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("register %s: %d %s", name, w.Code, w.Body.String())
 	}
@@ -259,7 +259,7 @@ func TestMemberLoginBlockedAndRegistrationSwitch(t *testing.T) {
 	a.member = testMemberCenter(t)
 	bob := registerMember(t, a, "bob")
 	login := func() *httptest.ResponseRecorder {
-		return callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "bob", "Pw": "secret123"})
+		return callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "bob", "Pw": "secret12345"})
 	}
 	w := login()
 	if w.Code != http.StatusOK {
@@ -296,16 +296,16 @@ func TestMemberLoginBlockedAndRegistrationSwitch(t *testing.T) {
 	if err := a.setRegistrationOpen(false); err != nil {
 		t.Fatal(err)
 	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret123"}); w.Code != http.StatusForbidden {
+	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret12345"}); w.Code != http.StatusForbidden {
 		t.Fatalf("register while closed: %d %s", w.Code, w.Body.String())
 	}
 	if err := a.setRegistrationOpen(true); err != nil {
 		t.Fatal(err)
 	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret123"}); w.Code != http.StatusOK {
+	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret12345"}); w.Code != http.StatusOK {
 		t.Fatalf("register while open: %d %s", w.Code, w.Body.String())
 	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "Carol", "Password": "secret123"}); w.Code != http.StatusConflict {
+	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "Carol", "Password": "secret12345"}); w.Code != http.StatusConflict {
 		t.Fatalf("duplicate case-insensitive register: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -435,8 +435,8 @@ func TestPlaybackStatusAndHealth(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	a.serve(w, httptest.NewRequest(http.MethodGet, "/health", nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"ok"`) || !strings.Contains(w.Body.String(), `"P115"`) {
-		t.Fatalf("health: %d %s", w.Code, w.Body.String())
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `"status":"ok"`) || strings.Contains(body, `"P115"`) || strings.Contains(body, `"MemberDataDir"`) {
+		t.Fatalf("health: %d %s", w.Code, body)
 	}
 	a.playFront = nil
 	if st := a.playbackStatus(context.Background()); st["Enabled"] != false {

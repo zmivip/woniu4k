@@ -211,7 +211,7 @@ func (a *App) memberProviderStatuses(member string, refresh bool) M {
 		"115":     M{"status": "unbound"},
 		"guangya": M{"status": "unbound"},
 	}
-	if a.member == nil || !memberNamePattern.MatchString(member) {
+	if a.member == nil || !validMemberName(member) {
 		return out
 	}
 	if refresh {
@@ -270,7 +270,7 @@ func memberToNum(v any) (float64, bool) {
 }
 
 func (m *memberCenter) loadStored115Cookie(member string) (string, error) {
-	if !memberNamePattern.MatchString(member) || member == "default" || member == "__ME__" {
+	if !validMemberName(member) {
 		return "", errors.New("invalid member")
 	}
 	path := m.cookie115Path(member)
@@ -357,7 +357,7 @@ func (m *memberCenter) query115Membership(member string) M {
 }
 
 func (m *memberCenter) loadStoredGY(member string) (map[string]string, string, string, bool) {
-	if !memberNamePattern.MatchString(member) || member == "default" || member == "__ME__" {
+	if !validMemberName(member) {
 		return nil, "", "", false
 	}
 	path := m.gyCredentialPath(member)

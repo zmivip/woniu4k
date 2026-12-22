@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
 func (a *App) defaultOn(key string) bool {
@@ -50,11 +49,12 @@ func (a *App) enhancementSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if b.ServerName != nil {
-		*b.ServerName = strings.TrimSpace(*b.ServerName)
-		if len(*b.ServerName) == 0 || len(*b.ServerName) > 128 {
-			fail(w, 400, "服务器名称需要 1–128 字节")
+		name, ok := validSiteName(*b.ServerName)
+		if !ok {
+			fail(w, 400, "服务器名称需为 1–128 个字符，且不能包含换行或尖括号")
 			return
 		}
+		*b.ServerName = name
 	}
 	if b.ThirdPartyProxyPorts != nil {
 		seen := map[int]bool{}

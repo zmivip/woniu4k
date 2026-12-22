@@ -13,6 +13,7 @@ import (
 	"go-emby/internal/licensesdk"
 	"golang.org/x/crypto/bcrypt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -184,6 +185,58 @@ func device(r *http.Request) string {
 	}
 	return ""
 }
+
+// dummyPasswordHash is compared for unknown usernames so login timing does
+// not reveal whether an account exists.
+var dummyPasswordHash = []byte("$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW")
+
+// clientIP returns the rate-limit key. Forwarded headers are only trusted
+// when the direct peer is a loopback or private reverse proxy.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	ip := net.ParseIP(host)
+	if ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		if real := strings.Trim(strings.TrimSpace(r.Header.Get("X-Real-IP")), "[]"); real != "" {
+			if v := net.ParseIP(real); v != nil {
+				return v.String()
+			}
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				if v := net.ParseIP(strings.Trim(strings.TrimSpace(parts[i]), "[]")); v != nil {
+					return v.String()
+				}
+			}
+		}
+	}
+	if ip != nil {
+		return ip.String()
+	}
+	return host
+}
+
+// pruneAttemptsLocked drops rate-limit buckets whose newest attempt is older
+// than the one-minute window so idle client addresses do not accumulate.
+func (a *App) pruneAttemptsLocked(now time.Time) {
+	for key, ts := range a.attempts {
+		keep := ts[:0]
+		for _, t := range ts {
+			if now.Sub(t) < time.Minute {
+				keep = append(keep, t)
+			}
+		}
+		if len(keep) == 0 {
+			delete(a.attempts, key)
+		} else {
+			a.attempts[key] = keep
+		}
+	}
+}
 func (a *App) auth(r *http.Request) (User, error) {
 	var u User
 	t := token(r)
@@ -252,11 +305,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.loginMu.Lock()
-	ip := strings.Split(r.RemoteAddr, ":")[0]
+	now := time.Now()
+	a.pruneAttemptsLocked(now)
+	ip := clientIP(r)
 	ts := a.attempts[ip]
 	recent := ts[:0]
 	for _, t := range ts {
-		if time.Since(t) < time.Minute {
+		if now.Sub(t) < time.Minute {
 			recent = append(recent, t)
 		}
 	}
@@ -266,7 +321,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "登录过于频繁，请稍后再试")
 		return
 	}
-	a.attempts[ip] = append(recent, time.Now())
+	a.attempts[ip] = append(recent, now)
 	a.loginMu.Unlock()
 	var b loginCredentials
 	if !loginBody(w, r, &b) {
@@ -274,14 +329,20 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	var u User
 	e := a.db.QueryRow("SELECT id,name,hash,admin,first_admin,max_devices FROM users WHERE lower(name)=lower(?)", b.Username).Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max)
-	if e != nil || bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(b.Pw)) != nil {
+	if e != nil {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(b.Pw))
 		reason := "密码错误"
 		if e == sql.ErrNoRows {
 			reason = "用户不存在"
-		} else if e != nil {
+		} else {
 			reason = "用户查询失败"
 		}
 		a.authWarning(r, b.Username, reason)
+		fail(w, 401, "用户名或密码错误")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(b.Pw)) != nil {
+		a.authWarning(r, b.Username, "密码错误")
 		fail(w, 401, "用户名或密码错误")
 		return
 	}
@@ -362,11 +423,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			fail(w, 503, "database unavailable")
 			return
 		}
-		m := M{"status": "ok"}
-		if a.playFront != nil {
-			m["playback"] = a.playbackStatus(r.Context())
-		}
-		respond(w, m)
+		respond(w, M{"status": "ok"})
 		return
 	}
 	if l == "/system/ping" {
@@ -613,20 +670,33 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		if b.ItemId == "" {
 			a.db.QueryRow("SELECT item FROM plays WHERE user_id=? AND device=?", u.ID, u.Device).Scan(&b.ItemId)
 		}
-		if b.ItemId != "" && l != "/sessions/playing/stopped" {
-			if x, err := a.item(b.ItemId); err == nil && !a.memberSeeLibrary(u, x.Lib) {
-				fail(w, 403, "媒体不存在")
-				return
+		stopped := l == "/sessions/playing/stopped"
+		var x Item
+		haveItem := false
+		if b.ItemId != "" {
+			got, err := a.item(b.ItemId)
+			if err != nil {
+				if !stopped {
+					fail(w, 404, "媒体不存在")
+					return
+				}
+			} else if !a.memberSeeLibrary(u, got.Lib) {
+				if !stopped {
+					fail(w, 403, "媒体不存在")
+					return
+				}
+			} else {
+				x, haveItem = got, true
 			}
 		}
-		if l == "/sessions/playing/stopped" {
+		if stopped {
 			a.db.Exec("DELETE FROM plays WHERE user_id=? AND device=?", u.ID, u.Device)
 		} else if e := a.reserve(u, b.ItemId); e != nil {
 			fail(w, 403, e.Error())
 			return
 		}
-		if b.ItemId != "" {
-			if x, err := a.item(b.ItemId); err == nil && l != "/sessions/playing/stopped" {
+		if haveItem {
+			if !stopped {
 				a.logPlayback(r, u, x)
 				if l == "/sessions/playing" {
 					a.scheduleNext(x, r)
@@ -635,7 +705,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			if b.PositionTicks != nil {
 				a.playbackProgress(u, b.ItemId, int64(*b.PositionTicks), int64(b.RunTimeTicks))
 			}
-			a.updatePlaybackActivity(u, b.ItemId, l == "/sessions/playing/stopped")
+			a.updatePlaybackActivity(u, b.ItemId, stopped)
 			if b.PositionTicks != nil {
 				a.db.Exec("INSERT INTO userdata(user_id,item,position) VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET position=excluded.position", u.ID, b.ItemId, max(int64(*b.PositionTicks), 0))
 			}
@@ -787,8 +857,12 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 		return
 	}
 	defer tx.Rollback()
-	_, e = tx.Exec("UPDATE users SET hash=? WHERE id=?", string(h), uid)
+	res, e := tx.Exec("UPDATE users SET hash=? WHERE id=?", string(h), uid)
 	if e == nil {
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			fail(w, 404, "用户不存在")
+			return
+		}
 		_, e = tx.Exec("DELETE FROM tokens WHERE user_id=?", uid)
 	}
 	if e == nil {
@@ -909,7 +983,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		}
 		if r.Method == "DELETE" {
 			var first bool
-			e := a.db.QueryRow("SELECT first_admin FROM users WHERE id=?", b.ID).Scan(&first)
+			var name string
+			e := a.db.QueryRow("SELECT first_admin,name FROM users WHERE id=?", b.ID).Scan(&first, &name)
 			if e != nil {
 				fail(w, 404, "用户不存在")
 				return
@@ -923,6 +998,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 				fail(w, 500, "删除失败")
 				return
 			}
+			a.deleteMemberFiles(name)
 			respond(w, M{"ok": true})
 			return
 		}
@@ -943,6 +1019,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			b.Qq = &trimmed
 		}
 		if r.Method == "PUT" {
+			if strings.TrimSpace(b.Name) != "" || b.Password != "" {
+				fail(w, 400, "请使用用户身份接口修改名称或密码")
+				return
+			}
 			var first bool
 			if a.db.QueryRow("SELECT first_admin FROM users WHERE id=?", b.ID).Scan(&first) != nil {
 				fail(w, 404, "用户不存在")
@@ -978,8 +1058,13 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			respond(w, M{"ok": true})
 			return
 		}
-		if len(b.Password) < 10 || len(b.Password) > 72 || strings.TrimSpace(b.Name) == "" {
-			fail(w, 400, "账号不能为空，密码需要 10–72 字节")
+		if len(b.Password) < 10 || len(b.Password) > 72 {
+			fail(w, 400, "密码需要 10–72 字节")
+			return
+		}
+		b.Name = strings.TrimSpace(b.Name)
+		if !validMemberName(b.Name) {
+			fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线或短横线")
 			return
 		}
 		h, e := bcrypt.GenerateFromPassword([]byte(b.Password), 12)
@@ -1184,7 +1269,7 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 		return
 	}
 	if strings.HasPrefix(i, "person-") {
-		a.personDetail(w, r, i)
+		a.personDetail(w, r, u, i)
 		return
 	}
 	x, e := a.item(i)

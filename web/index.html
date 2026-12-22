@@ -946,6 +946,9 @@ body.admin-view.admin-view{
   --ops-bad-soft:rgba(239,68,68,.13);
   --ops-purple:#a78bfa;
   --ops-purple-soft:rgba(167,139,250,.14);
+  --ops-shell:#0a1017;
+  --ops-shell-line:#16222f;
+  --ops-accent-strong:#5eead4;
   --ops-mono:ui-monospace,SFMono-Regular,"JetBrains Mono","Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --ops-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --ops-radius:10px;
@@ -979,6 +982,9 @@ html[data-theme=light] body.admin-view.admin-view{
   --ops-bad-soft:rgba(220,38,38,.1);
   --ops-purple:#7c3aed;
   --ops-purple-soft:rgba(124,58,237,.1);
+  --ops-shell:#ffffff;
+  --ops-shell-line:#d5dfea;
+  --ops-accent-strong:#0d9488;
 }
 
 /* —— 顶栏 —— */
@@ -986,38 +992,38 @@ body.admin-view.admin-view header{
   position:sticky!important;top:0!important;z-index:31!important;
   height:52px!important;min-height:52px!important;padding:0 14px!important;gap:10px!important;
   display:flex!important;align-items:center!important;
-  background:#0a1017!important;color:#e6eef6!important;
-  border-bottom:1px solid #16222f!important;
+  background:var(--ops-shell)!important;color:var(--ops-text)!important;
+  border:0!important;border-bottom:1px solid var(--ops-shell-line)!important;
   box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
 }
 body.admin-view.admin-view header .logo{
   display:inline-flex!important;align-items:center;gap:8px;
-  color:#e6eef6!important;font-size:15px!important;font-weight:800!important;
+  color:var(--ops-text)!important;font-size:15px!important;font-weight:800!important;
   letter-spacing:.08em!important;background:transparent!important;padding:0 2px!important;min-height:0!important;
 }
 body.admin-view.admin-view header .logo::after{
   content:"OPS";font-family:var(--ops-mono);font-size:9.5px;font-weight:700;letter-spacing:.12em;
-  color:#2dd4bf;background:rgba(45,212,191,.12);border:1px solid rgba(45,212,191,.32);
+  color:var(--ops-accent)!important;background:var(--ops-accent-soft)!important;border:1px solid var(--ops-line)!important;
   border-radius:4px;padding:2px 5px;line-height:1.2;
 }
 body.admin-view.admin-view header #nav{margin-left:auto!important;display:flex!important;align-items:center!important;gap:4px!important}
 body.admin-view.admin-view header .icon-button{
   display:inline-flex!important;align-items:center!important;justify-content:center!important;
   width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;
-  border-radius:8px!important;background:transparent!important;border:1px solid transparent!important;color:#9db2c7!important;
+  border-radius:8px!important;background:transparent!important;border:1px solid transparent!important;color:var(--ops-text-2)!important;
 }
-body.admin-view.admin-view header .icon-button:hover{background:#141f2c!important;color:#e6eef6!important}
+body.admin-view.admin-view header .icon-button:hover{background:var(--ops-panel-2)!important;color:var(--ops-text)!important}
 body.admin-view.admin-view header .icon-button svg{width:17px!important;height:17px!important;margin:0!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
 body.admin-view.admin-view header .user-menu>div{
-  background:#0f1822!important;border:1px solid #1d2d3e!important;border-radius:10px!important;
+  background:var(--ops-panel)!important;border:1px solid var(--ops-line)!important;border-radius:10px!important;
   box-shadow:0 18px 44px rgba(0,0,0,.5)!important;padding:5px!important;min-width:176px!important;
 }
 body.admin-view.admin-view header .user-menu>div button{
   display:flex!important;align-items:center!important;justify-content:flex-start!important;text-align:left!important;
   width:100%!important;min-height:32px!important;padding:0 9px!important;border-radius:6px!important;
-  background:transparent!important;border:0!important;color:#c9d7e6!important;font:500 12.5px var(--ops-sans)!important;
+  background:transparent!important;border:0!important;color:var(--ops-text)!important;font:500 12.5px var(--ops-sans)!important;
 }
-body.admin-view.admin-view header .user-menu>div button:hover{background:#172534!important;color:#fff!important}
+body.admin-view.admin-view header .user-menu>div button:hover{background:var(--ops-panel-2)!important;color:var(--ops-text)!important}
 
 /* —— 汉堡按钮 —— */
 body.admin-view.admin-view #hamburger{
@@ -1025,8 +1031,8 @@ body.admin-view.admin-view #hamburger{
   width:34px!important;height:34px!important;padding:0!important;margin:0 4px 0 0!important;
   background:transparent!important;border:1px solid transparent!important;border-radius:8px!important;z-index:5;
 }
-body.admin-view.admin-view #hamburger:hover{background:#141f2c!important}
-body.admin-view.admin-view #hamburger span{display:block!important;width:16px!important;height:1.6px!important;margin:0!important;border-radius:2px;background:#9db2c7!important;transition:transform .2s,opacity .2s}
+body.admin-view.admin-view #hamburger:hover{background:var(--ops-panel-2)!important}
+body.admin-view.admin-view #hamburger span{display:block!important;width:16px!important;height:1.6px!important;margin:0!important;border-radius:2px;background:var(--ops-text-2)!important;transition:transform .2s,opacity .2s}
 body.admin-view.admin-view.drawer-open #hamburger span:first-child{transform:translateY(5.6px) rotate(45deg)}
 body.admin-view.admin-view.drawer-open #hamburger span:nth-child(2){opacity:0}
 body.admin-view.admin-view.drawer-open #hamburger span:last-child{transform:translateY(-5.6px) rotate(-45deg)}
@@ -1036,7 +1042,7 @@ body.admin-view.admin-view #drawer{
   position:fixed!important;top:52px!important;left:0!important;bottom:0!important;
   width:216px!important;padding:10px 8px 12px!important;
   display:flex!important;flex-direction:column!important;gap:1px!important;
-  background:#0a1017!important;border-right:1px solid #16222f!important;
+  background:var(--ops-shell)!important;border:0!important;border-right:1px solid var(--ops-shell-line)!important;border-radius:0!important;
   box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   overflow-y:auto!important;z-index:29!important;
   transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s ease;
@@ -1044,7 +1050,7 @@ body.admin-view.admin-view #drawer{
 body.admin-view.admin-view.drawer-open #drawer{transform:translateX(0)!important;visibility:visible!important}
 body.admin-view.admin-view #drawer .adm-brand{
   display:flex!important;align-items:center;gap:10px;padding:6px 8px 12px!important;margin:0 0 4px!important;
-  border-bottom:1px solid #16222f!important;
+  border-bottom:1px solid var(--ops-shell-line)!important;
 }
 body.admin-view.admin-view .adm-brand-logo{
   width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:8px!important;
@@ -1052,17 +1058,17 @@ body.admin-view.admin-view .adm-brand-logo{
   background:linear-gradient(135deg,#2dd4bf,#0ea5e9)!important;color:#04121a!important;
   font:800 15px var(--ops-mono)!important;box-shadow:none!important;
 }
-body.admin-view.admin-view .adm-brand strong{display:block;font-size:13px;font-weight:700;color:#e6eef6;line-height:1.25}
-body.admin-view.admin-view .adm-brand small{display:block;font-family:var(--ops-mono);font-size:9.5px;color:#5c7288;margin-top:2px;letter-spacing:.09em;text-transform:uppercase}
+body.admin-view.admin-view .adm-brand strong{display:block;font-size:13px;font-weight:700;color:var(--ops-text)!important;line-height:1.25}
+body.admin-view.admin-view .adm-brand small{display:block;font-family:var(--ops-mono);font-size:9.5px;color:var(--ops-text-3)!important;margin-top:2px;letter-spacing:.09em;text-transform:uppercase}
 body.admin-view.admin-view #drawer .adm-side-label{
   margin:11px 9px 4px!important;font-family:var(--ops-mono);font-size:9.5px!important;font-weight:600;
-  letter-spacing:.12em;color:#4f6378!important;text-transform:uppercase;opacity:1;
+  letter-spacing:.12em;color:var(--ops-text-3)!important;text-transform:uppercase;opacity:1;
 }
 body.admin-view.admin-view #drawer button,body.admin-view.admin-view #drawer a.adm-nav-link{
   display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;
   min-height:33px!important;padding:0 9px!important;margin:0!important;
   border:1px solid transparent!important;border-radius:6px!important;
-  background:transparent!important;color:#93a7bc!important;
+  background:transparent!important;color:var(--ops-text-2)!important;
   font:500 12.5px/1.3 var(--ops-sans)!important;text-align:left!important;text-decoration:none!important;
   cursor:pointer;position:relative;box-shadow:none!important;
 }
@@ -1070,20 +1076,24 @@ body.admin-view.admin-view #drawer button svg,body.admin-view.admin-view #drawer
   width:15px!important;height:15px!important;flex:0 0 15px!important;fill:none!important;stroke:currentColor!important;
   stroke-width:1.7!important;stroke-linecap:round!important;stroke-linejoin:round!important;opacity:.9;
 }
-body.admin-view.admin-view #drawer button:hover,body.admin-view.admin-view #drawer a.adm-nav-link:hover{background:#121d29!important;color:#e6eef6!important}
+body.admin-view.admin-view #drawer button:hover,body.admin-view.admin-view #drawer a.adm-nav-link:hover{background:var(--ops-panel-2)!important;color:var(--ops-text)!important}
 body.admin-view.admin-view #drawer button[aria-current=page],body.admin-view.admin-view #drawer button[aria-current=page]:hover{
-  background:rgba(45,212,191,.1)!important;color:#5eead4!important;font-weight:600!important;
+  background:var(--ops-accent-soft)!important;color:var(--ops-accent-strong)!important;font-weight:600!important;
 }
 body.admin-view.admin-view #drawer button[aria-current=page]::before{
-  content:"";position:absolute;left:-8px;top:7px;bottom:7px;width:2px;border-radius:2px;background:#2dd4bf;
+  content:"";position:absolute;left:-8px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--ops-accent);
 }
-body.admin-view.admin-view #drawer .adm-side-foot{margin-top:auto!important;padding-top:9px!important;border-top:1px solid #16222f!important}
+body.admin-view.admin-view #drawer .adm-side-foot{margin-top:auto!important;padding-top:9px!important;border-top:1px solid var(--ops-shell-line)!important}
 
 /* —— 主区域与页面头 —— */
-body.admin-view.admin-view main{max-width:none!important;margin:0!important;padding:18px 22px 56px!important;min-height:calc(100vh - 52px)}
+body.admin-view.admin-view main{max-width:1320px!important;margin:0 auto!important;padding:20px 24px 56px!important;min-height:calc(100vh - 52px)}
 @media(min-width:1000px){
-  body.admin-view.admin-view.drawer-open main{margin-left:216px!important;margin-right:0!important;max-width:none!important;padding:18px 24px 56px!important}
-  body.admin-view.admin-view:not(.drawer-open) main{margin-left:0!important;max-width:none!important}
+  body.admin-view.admin-view.drawer-open main{
+    margin-left:calc(216px + max(0px, (100% - 216px - 1320px) / 2))!important;
+    margin-right:auto!important;max-width:1320px!important;padding:20px 24px 56px!important;
+  }
+  body.admin-view.admin-view:not(.drawer-open) main{margin:0 auto!important;max-width:1320px!important}
+  body.admin-view.admin-view.drawer-open header .logo{display:none!important}
 }
 body.admin-view.admin-view .admin-section{
   background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;color:var(--ops-text)!important;
@@ -1227,8 +1237,8 @@ body.admin-view.admin-view .adm-kv span{color:var(--ops-text-2)}
 body.admin-view.admin-view .adm-kv strong{color:var(--ops-text);font-weight:600;display:inline-flex;align-items:center;gap:6px;text-align:right}
 body.admin-view.admin-view .adm-dot{width:6px;height:6px;border-radius:50%;display:inline-block;background:var(--ops-text-3)}
 body.admin-view.admin-view .adm-dot.ok{background:var(--ops-good);box-shadow:0 0 0 3px var(--ops-good-soft)}
-body.admin-view.admin-view .adm-quick{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 14px!important}
-body.admin-view.admin-view .adm-quick button{min-height:32px!important;justify-content:flex-start!important;font-size:12px!important}
+body.admin-view.admin-view .adm-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;padding:12px 14px!important}
+body.admin-view.admin-view .adm-quick button{min-height:32px!important;justify-content:center!important;font-size:12px!important}
 
 /* —— 扫描进度环 —— */
 body.admin-view.admin-view main .scan-circle{
@@ -1748,6 +1758,22 @@ body.admin-view.admin-view main button.icon-button svg{
   width:15px!important;height:15px!important;margin:0!important;fill:none!important;
   stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important;
 }
+/* —— 布局协调性修正：列等高 / 嵌套卡片间距 / 错误列表限高 / 表单限宽 —— */
+body.admin-view.admin-view .adm-cols,
+body.admin-view.admin-view .ops-grid{align-items:stretch!important}
+body.admin-view.admin-view .adm-cols>.adm-card,
+body.admin-view.admin-view .ops-grid>.adm-card{margin-bottom:0!important;display:flex!important;flex-direction:column!important}
+body.admin-view.admin-view .adm-cols>div,
+body.admin-view.admin-view .ops-grid>div{display:flex;flex-direction:column;gap:14px;min-width:0}
+body.admin-view.admin-view .adm-cols>div>.adm-card,
+body.admin-view.admin-view .ops-grid>div>.adm-card{margin-bottom:0!important}
+body.admin-view.admin-view .ops-grid>.adm-card>.ops-table-wrap{flex:1;min-height:0}
+body.admin-view.admin-view .adm-cols>.adm-card>.adm-list{flex:1;min-height:0}
+body.admin-view.admin-view .adm-cols>.adm-card>.adm-list>.adm-empty{margin:auto 0}
+body.admin-view.admin-view .ops-err-list{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+body.admin-view.admin-view .admin-section[data-sec="3"]>.adm-card,
+body.admin-view.admin-view .admin-section[data-sec="4"]>.adm-card{max-width:960px}
+body.admin-view.admin-view .adm-order .adm-empty{padding:34px 16px!important}
 /* ===== ops-console:end ===== */
 </style>
 </head><body><header><button class="logo" title="返回主页" onclick="token?browseRoot():login()">MACA</button><nav id="nav"></nav></header><main id="app"></main><dialog id="modal"></dialog><dialog id="logs" aria-label="实时日志"><div class="log-toolbar"><div class="log-tabs"></div><div class="log-actions"><button class="secondary icon-button " title="清空日志" aria-label="清空日志" onclick="run(clearLogs)()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button><button class="secondary icon-button " title="关闭" aria-label="关闭" onclick="closeLogs()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><p id="log-status"></p><div id="log-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div><script>
@@ -2329,7 +2355,7 @@ async function loadMediaSettings(){
  await refreshMediaQueue();
 }
 async function refreshMediaQueue(){clearTimeout(mediaTimer);const el=$('#media-queue');if(view!=='admin'||!el||el.closest('section').hidden)return;try{const b=await api('/admin/logs'+(logCategory==='proxy'?'?category=proxy':''));el.textContent=`等待提取数量：${b.ProbeWaiting} · 正在提取：${b.ProbeRunning} · 并发上限：${b.ProbeConcurrency}`}catch(e){el.textContent='队列读取失败：'+e.message}finally{mediaTimer=setTimeout(refreshMediaQueue,1000)}}
-function renderOrder(){const box=$('#order');box.innerHTML=adminLibs.map(x=>`<div class="row" data-id="${esc(x.Id)}"><button class="drag-handle secondary" aria-label="拖动 ${esc(x.Name)} 排序，键盘方向键调整" style="touch-action:none;cursor:grab">☰</button><strong class="info">${esc(x.Name)}</strong></div>`).join('');
+function renderOrder(){const box=$('#order');const foot=$('#saveOrder')&&$('#saveOrder').closest('.adm-form-foot');if(foot)foot.style.setProperty('display',adminLibs.length?'flex':'none','important');if(!adminLibs.length){box.innerHTML=admEmpty('sort','还没有媒体库','请先创建媒体库，再回来调整首页与客户端的显示顺序。','<button class="adm-btn-primary" onclick="mediaPage()">前往媒体库</button>');return}box.innerHTML=adminLibs.map(x=>`<div class="row" data-id="${esc(x.Id)}"><button class="drag-handle secondary" aria-label="拖动 ${esc(x.Name)} 排序，键盘方向键调整" style="touch-action:none;cursor:grab">☰</button><strong class="info">${esc(x.Name)}</strong></div>`).join('');
 box.querySelectorAll('.drag-handle').forEach(h=>{h.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const row=h.closest('.row'),before=[...box.children];box.setPointerCapture(e.pointerId);row.style.opacity='.5';box.onpointermove=e=>{const y=e.clientY;for(const other of [...box.children]){if(other===row)continue;const r=other.getBoundingClientRect();if(y>=r.top&&y<=r.bottom){box.insertBefore(row,y<r.top+r.height/2?other:other.nextSibling);break}}if(y<80)window.scrollBy(0,-20);if(y>innerHeight-80)window.scrollBy(0,20)};const finish=cancel=>{box.onpointermove=null;box.onpointerup=null;box.onpointercancel=null;row.style.opacity='';if(cancel)before.forEach(x=>box.appendChild(x));adminLibs=[...box.children].map(el=>adminLibs.find(x=>x.Id===el.dataset.id))};box.onpointerup=()=>finish(false);box.onpointercancel=()=>finish(true)};h.onkeydown=e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const row=h.closest('.row'),i=adminLibs.findIndex(x=>x.Id===row.dataset.id),j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=adminLibs.length)return;[adminLibs[i],adminLibs[j]]=[adminLibs[j],adminLibs[i]];renderOrder();box.children[j].querySelector('button').focus()}})}
 window.addEventListener('unhandledrejection',e=>{toast(e.reason?.message||'请求失败');e.preventDefault()});(async function boot(){if(token){try{user=await api('/Users/Me');sessionStorage.token=token;sessionStorage.user=JSON.stringify(user);localStorage.setItem('emby_token',token);localStorage.setItem('emby_user',JSON.stringify(user))}catch(e){token='';user=null;sessionStorage.clear();localStorage.removeItem('emby_token');localStorage.removeItem('emby_user');localStorage.removeItem('member_token')}}if(token&&user){nav();if(location.hash==='#admin'&&user.Policy?.IsAdministrator)setTimeout(()=>admin(),0);else browseRoot()}else login()})();
 
@@ -2367,28 +2393,26 @@ async function overviewPage(){
    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.library}</svg>媒体库</div><button class="adm-link" onclick="mediaPage()">管理全部 →</button></div>
    <div class="adm-list">${libs.map(x=>`<div class="adm-row">${admIcon('library')}<div class="adm-row-main"><button class="adm-row-title" onclick="folderPage('${x.Id}')">${esc(x.Name)}</button><div class="adm-row-sub"><span class="adm-chip">${libKind(x)}</span><span>${x.Count||0} 部/集</span></div></div>${libraryStatus(x)}${fmMenu(fmButton('全量扫描',`await scanMedia('${x.Id}','scan')`)+fmButton('刷新扫描',`await scanMedia('${x.Id}','update')`)+fmButton('管理文件夹',`folderPage('${x.Id}')`))}</div>`).join('')||admEmpty('library','还没有媒体库','添加一个媒体库并指定媒体目录，即可开始扫描入库。','<button class="adm-btn-primary" onclick="newLibrary()">新建媒体库</button>')}</div>
   </div>
-  <div>
-   <div class="adm-card">
-    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>系统信息</div></div>
-    <div class="adm-kv">
-     <div><span>服务状态</span><strong><i class="adm-dot ok"></i>在线</strong></div>
-     <div><span>播放方式</span><strong>302 重定向直连</strong></div>
-     <div><span>视频转码</span><strong>${st.Transcoding?'已启用':'未启用'}</strong></div>
-     <div><span>设备租约</span><strong>${st.DeviceLeaseSeconds||180} 秒</strong></div>
-     <div><span>播放改写</span><strong>${playRewrite}</strong></div>
-     <div><span>播放适配器</span><strong>${adapterSummary}</strong></div>
-    </div>
+  <div class="adm-card">
+   <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>系统信息</div></div>
+   <div class="adm-kv">
+    <div><span>服务状态</span><strong><i class="adm-dot ok"></i>在线</strong></div>
+    <div><span>播放方式</span><strong>302 重定向直连</strong></div>
+    <div><span>视频转码</span><strong>${st.Transcoding?'已启用':'未启用'}</strong></div>
+    <div><span>设备租约</span><strong>${st.DeviceLeaseSeconds||180} 秒</strong></div>
+    <div><span>播放改写</span><strong>${playRewrite}</strong></div>
+    <div><span>播放适配器</span><strong>${adapterSummary}</strong></div>
    </div>
-   <div class="adm-card">
-    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.spark}</svg>快捷操作</div></div>
-    <div class="adm-quick">
-     <button class="secondary" onclick="editUser()">新建用户</button>
-     <button class="secondary" onclick="showLogs()">实时日志</button>
-     <button class="secondary" onclick="adminSection(5)">API 密钥</button>
-     <button class="secondary" onclick="window.open('/member','_blank')">会员中心</button>
-     <button class="secondary" onclick="location.href='/files/'">文件管理</button>
-    </div>
-   </div>
+  </div>
+ </div>
+ <div class="adm-card" style="margin-top:14px">
+  <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.spark}</svg>快捷操作</div></div>
+  <div class="adm-quick">
+   <button class="secondary" onclick="editUser()">新建用户</button>
+   <button class="secondary" onclick="showLogs()">实时日志</button>
+   <button class="secondary" onclick="adminSection(5)">API 密钥</button>
+   <button class="secondary" onclick="window.open('/member','_blank')">会员中心</button>
+   <button class="secondary" onclick="location.href='/files/'">文件管理</button>
   </div>
  </div>`;
 }
@@ -2612,14 +2636,14 @@ async function taskCenterPage(){
      </tbody></table></div>
     </div>
     <div class="adm-card">
-     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.film}</svg>数据备份</div><span class="ops-live">${esc(d.BackupDir||'')}</span></div>
-     ${backups.length?`<div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><thead><tr><th>文件</th><th class="right">大小</th><th class="right">时间</th></tr></thead><tbody>${backups.map(b=>`<tr><td class="ops-mono">${esc(b.Name)}</td><td class="right ops-mono nowrap">${opsBytes(b.Size)}</td><td class="right ops-mono nowrap">${esc(opsTime(b.Modified))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ops-empty">暂无备份文件</div>'}
-    </div>
-    <div class="adm-card">
      <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.bolt}</svg>错误记录</div><span class="ops-live">最近 ${errs.length} 条</span></div>
      ${opsErrList(errs,'近期没有错误记录')}
     </div>
    </div>
+  </div>
+  <div class="adm-card" style="margin-top:14px">
+   <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.film}</svg>数据备份</div><span class="ops-live">${esc(d.BackupDir||'')}</span></div>
+   ${backups.length?`<div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>文件</th><th class="right">大小</th><th class="right">时间</th></tr></thead><tbody>${backups.map(b=>`<tr><td class="ops-mono">${esc(b.Name)}</td><td class="right ops-mono nowrap">${opsBytes(b.Size)}</td><td class="right ops-mono nowrap">${esc(opsTime(b.Modified))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ops-empty">暂无备份文件</div>'}
   </div>`;
 }
 
@@ -2643,27 +2667,25 @@ async function siteSettingsPage(){
      </form>
     </div>
    </div>
-   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
-    <div class="adm-card">
-     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>运行信息</div><span class="ops-live">只读</span></div>
-     <div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><tbody>
-      <tr><td>站点名称</td><td class="right strong">${esc(d.ServerName||'—')}</td></tr>
-      <tr><td>公开地址</td><td class="right ops-mono">${d.PublicURL?esc(d.PublicURL):'未设置'}</td></tr>
-      <tr><td>版本</td><td class="right ops-mono">${esc(d.Version||'—')}</td></tr>
-      <tr><td>服务器 ID</td><td class="right ops-mono">${esc(String(d.ServerId||'—').slice(0,18))}</td></tr>
-      <tr><td>设备租约</td><td class="right ops-mono">${Number(d.DeviceLeaseSeconds)||180} 秒</td></tr>
-      <tr><td>会员中心</td><td class="right">${opsChip(d.MemberCenter?'已启用':'未启用',d.MemberCenter?'ok':'off')}</td></tr>
-      <tr><td>会员注册通道</td><td class="right">${opsChip(d.RegisterEnv?'允许':'环境变量禁用',d.RegisterEnv?'ok':'warn')}</td></tr>
-      <tr><td>播放改写</td><td class="right">${opsChip(d.PlaybackRewrite?'已启用':'未启用',d.PlaybackRewrite?'ok':'off')}</td></tr>
-      <tr><td>数据目录</td><td class="right ops-mono">${esc(d.DataDir||'—')}</td></tr>
-      <tr><td>备份目录</td><td class="right ops-mono">${esc(d.BackupDir||'—')}</td></tr>
-     </tbody></table></div>
-    </div>
-    <div class="adm-card">
-     <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.spark}</svg>会员注册</div><button class="adm-link" onclick="run(memberSettings)()">快速设置 →</button></div>
-     <div class="adm-card-body"><p class="ops-note" style="margin:0">「开放自助注册」与会员注册设置指向同一项（<code>member_register_open</code>）。会员注册与登录入口位于 <code>/member</code>，注册入口有频率限制。</p></div>
-    </div>
+   <div class="adm-card">
+    <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.info}</svg>运行信息</div><span class="ops-live">只读</span></div>
+    <div class="ops-table-wrap"><table class="ops-table" style="min-width:0"><tbody>
+     <tr><td>站点名称</td><td class="right strong">${esc(d.ServerName||'—')}</td></tr>
+     <tr><td>公开地址</td><td class="right ops-mono">${d.PublicURL?esc(d.PublicURL):'未设置'}</td></tr>
+     <tr><td>版本</td><td class="right ops-mono">${esc(d.Version||'—')}</td></tr>
+     <tr><td>服务器 ID</td><td class="right ops-mono">${esc(String(d.ServerId||'—').slice(0,18))}</td></tr>
+     <tr><td>设备租约</td><td class="right ops-mono">${Number(d.DeviceLeaseSeconds)||180} 秒</td></tr>
+     <tr><td>会员中心</td><td class="right">${opsChip(d.MemberCenter?'已启用':'未启用',d.MemberCenter?'ok':'off')}</td></tr>
+     <tr><td>会员注册通道</td><td class="right">${opsChip(d.RegisterEnv?'允许':'环境变量禁用',d.RegisterEnv?'ok':'warn')}</td></tr>
+     <tr><td>播放改写</td><td class="right">${opsChip(d.PlaybackRewrite?'已启用':'未启用',d.PlaybackRewrite?'ok':'off')}</td></tr>
+     <tr><td>数据目录</td><td class="right ops-mono">${esc(d.DataDir||'—')}</td></tr>
+     <tr><td>备份目录</td><td class="right ops-mono">${esc(d.BackupDir||'—')}</td></tr>
+    </tbody></table></div>
    </div>
+  </div>
+  <div class="adm-card" style="margin-top:14px">
+   <div class="adm-card-head"><div class="adm-card-title"><svg viewBox="0 0 24 24" aria-hidden="true">${fmIcons.spark}</svg>会员注册</div><button class="adm-link" onclick="run(memberSettings)()">快速设置 →</button></div>
+   <div class="adm-card-body"><p class="ops-note" style="margin:0">「开放自助注册」与会员注册设置指向同一项（<code>member_register_open</code>）。会员注册与登录入口位于 <code>/member</code>，注册入口有频率限制。</p></div>
   </div>`;
   const f=$('#ops-site-form');if(f)f.onsubmit=run(async e=>{
     e.preventDefault();const el=f.elements,b={ServerName:el.servername.value,Notice:el.notice.value};if(el.registeropen&&!el.registeropen.disabled)b.RegisterOpen=el.registeropen.checked;

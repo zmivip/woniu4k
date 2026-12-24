@@ -26,13 +26,12 @@ docker compose -f compose.source.yaml up -d --build
 | `MEDIA_PATH` | 宿主机媒体目录或卷（可改为 `/你的影视目录:/media:rw`） | `media` 卷 |
 | `APP_DATA_PATH` / `APP_BACKUP_PATH` | 应用数据与备份目录或卷 | `app-data` / `app-backups` 卷 |
 
-## 播放改写与会员系统
+## 播放改写与播放凭据
 
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `PLAYBACK_REWRITE` | 设为 `1` 启用 STRM 播放链接改写与签名地址；留空关闭 | 空 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的公网入口，签名播放地址基于它生成，如 `http://服务器IP:8097` | 空 |
-| `MEMBER_REGISTER` | 设为 `1` 允许会员在 `/member` 自助注册（之后可在后台切换） | 空 |
 | `WEBHOOK_URL` | 可选：出站 Webhook 地址，如 `http://127.0.0.1:10307/api/v1/webhook?token=xxx`；留空关闭 | 空 |
 | `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 | 空 |
 
@@ -45,15 +44,15 @@ docker compose -f compose.source.yaml up -d --build
 | `STREAM_KEY_FILE` | 播放签名密钥文件（`/app/playback/state/secret.key`） |
 | `GY_DIR` | 光鸭数据目录（`/app/playback/gy`） |
 | `P115_LOCAL_URL` / `GY_LOCAL_URL` | 适配器回环地址（`http://127.0.0.1:19410` / `:19420`） |
-| `MEMBER_AUTH_LISTEN` | 会员授权桥监听地址（`127.0.0.1:19409`） |
-| `MEMBER_AUTH_KEY_FILE` | 会员桥鉴权密钥（`/app/playback/shared/auth.key`） |
-| `MEMBER_PORTAL_DATA` / `MEMBER_COOKIE_DIR` / `MEMBER_GY_DIR` | 会员绑定记录、Cookie 与光鸭凭据目录 |
-| `MEMBER_COOKIE_KEY_FILE` | 会员 Cookie 加密密钥（`/app/playback/shared/cookie.key`） |
+| `MEMBER_AUTH_LISTEN` | 播放凭据授权桥监听地址（`127.0.0.1:19409`） |
+| `MEMBER_AUTH_KEY_FILE` | 授权桥鉴权密钥（`/app/playback/shared/auth.key`） |
+| `MEMBER_PORTAL_DATA` / `MEMBER_COOKIE_DIR` / `MEMBER_GY_DIR` | 绑定记录、115 Cookie 与光鸭凭据目录 |
+| `MEMBER_COOKIE_KEY_FILE` | 115 Cookie 加密密钥（`/app/playback/shared/cookie.key`） |
 | `XIAOYA_USERNAME` / `XIAOYA_PASSWORD` | 小雅兼容旧配置（可选） |
 
 ## 说明
 
 - 数据库名和用户名为 `emby`，仅用于 PostgreSQL 连接，属于内部命名，不影响对外接口。
 - 播放适配器二进制与密钥放在 `playback/` 目录（`playback/bin/playback`、`playback/state/secret.key`、`playback/shared/*.key` 等），该目录不入库，准备方式见 [docs/playback-member.md](docs/playback-member.md)。
-- 会员可见媒体库按名称前缀限制：`115-`（需绑定 115）、`光鸭-`（需绑定光鸭）；管理员不受限。
+- 普通用户可见媒体库按名称前缀限制：`115-`（需绑定 115）、`光鸭-`（需绑定光鸭）；管理员不受限。
 - 播放仅做 302 直连，不做视频转码。

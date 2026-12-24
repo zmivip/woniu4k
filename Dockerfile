@@ -13,7 +13,6 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY *.go ./
 COPY internal/ ./internal/
 COPY web/index.html ./web/index.html
-COPY web/member.html ./web/member.html
 COPY web/strings/ ./web/strings/
 COPY web/webplayer/ ./web/webplayer/
 COPY --from=frontend /web/files ./web/files

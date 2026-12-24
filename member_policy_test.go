@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -38,25 +37,37 @@ func memberReq(a *App, tok, method, target string, body any) *httptest.ResponseR
 
 func bindMember115(t *testing.T, a *App, u User) {
 	t.Helper()
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, u, "/member/bind/115/cookie") },
-		http.MethodPost, "/member/bind/115/cookie", M{"Cookie": "UID=1; CID=2; SEID=3"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("bind 115 %s: %d %s", u.Name, w.Code, w.Body.String())
+	writeMember115Credential(t, a.member, u.Name, "UID=1; CID=2; SEID=3")
+	rec, _ := a.member.readBinding(u.Name)
+	if rec.Providers == nil {
+		rec.Providers = map[string]bindingProvider{}
+	}
+	rec.Member = u.Name
+	rec.Providers["115"] = bindingProvider{BoundAt: time.Now().Unix()}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicPrivateFile(a.member.bindingPath(u.Name), raw); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func bindMemberGY(t *testing.T, a *App, u User, access, refresh string) {
+func bindMemberGY(t *testing.T, a *App, u User) {
 	t.Helper()
-	record := M{
-		"state":  M{"token_endpoint": gyTokenEndpoint, "headers": M{"x-device-name": "PC-Policy"}},
-		"tokens": M{"access_token": access, "refresh_token": refresh},
+	writeMemberGYCredential(t, a.member, u.Name)
+	rec, _ := a.member.readBinding(u.Name)
+	if rec.Providers == nil {
+		rec.Providers = map[string]bindingProvider{}
 	}
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) {
-		a.memberRoute(w, r, u, "/member/bind/guangya/credential")
-	},
-		http.MethodPost, "/member/bind/guangya/credential", M{"Record": record})
-	if w.Code != http.StatusOK {
-		t.Fatalf("bind gy %s: %d %s", u.Name, w.Code, w.Body.String())
+	rec.Member = u.Name
+	rec.Providers["guangya"] = bindingProvider{BoundAt: time.Now().Unix()}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicPrivateFile(a.member.bindingPath(u.Name), raw); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -79,7 +90,6 @@ func listIDs(m M) []string {
 func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 	a := testApp(t)
 	a.member = testMemberCenter(t)
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
 	for _, x := range []struct{ id, name string }{
 		{"lib115", "115-主库"}, {"libgy", "光鸭-主库"}, {"libother", "其他-影片"}, {"lib1150", "1150-近名"},
 	} {
@@ -100,8 +110,7 @@ func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	alice := registerMember(t, a, "alice")
-	alice = memberUser(t, a, "alice")
+	alice := createMemberUser(t, a, "alice", "secret12345")
 	tok := memberToken(t, a, alice)
 
 	// Unbound ordinary members see nothing.
@@ -174,7 +183,7 @@ func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 	}
 
 	// Bind Guangya too: both prefixed families become visible.
-	bindMemberGY(t, a, alice, "tok-1", "ref-1")
+	bindMemberGY(t, a, alice)
 	wantSet = map[string]bool{"lib115": true, "libgy": true}
 	if set, _ := a.memberAllowedLibrarySet(alice); !reflect.DeepEqual(set, wantSet) {
 		t.Fatalf("both-bound allowed=%v", set)
@@ -193,48 +202,41 @@ func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 		t.Fatalf("counts both=%v", m)
 	}
 
-	// Expired members see nothing.
-	expired := time.Now().Add(-time.Hour).Unix()
-	if err := a.updateMemberProfile(alice.ID, &expired, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if set, restricted := a.memberAllowedLibrarySet(alice); !restricted || len(set) != 0 {
-		t.Fatalf("expired allowed=%v", set)
-	}
-	if w := memberReq(a, tok, "GET", "/Users/"+alice.ID+"/Views", nil); w.Code != http.StatusUnauthorized {
-		t.Fatalf("expired token still authorized: %d %s", w.Code, w.Body.String())
-	}
-	if policy := a.userDTO(alice)["Policy"].(M); policy["EnableAllFolders"] != false || len(policy["EnabledFolders"].([]string)) != 0 || policy["EnableMediaPlayback"] != false {
-		t.Fatalf("expired policy=%v", policy)
-	}
-	// Disabled members see nothing either.
-	zero := int64(0)
-	disabled := true
-	if err := a.updateMemberProfile(alice.ID, &zero, &disabled, nil); err != nil {
+	// Disabled members see nothing and their tokens stop working.
+	if err := a.setMemberDisabled(alice.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if set, restricted := a.memberAllowedLibrarySet(alice); !restricted || len(set) != 0 {
 		t.Fatalf("disabled allowed=%v", set)
 	}
+	if w := memberReq(a, tok, "GET", "/Users/"+alice.ID+"/Views", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("disabled token still authorized: %d %s", w.Code, w.Body.String())
+	}
+	if policy := a.userDTO(alice)["Policy"].(M); policy["EnableAllFolders"] != false || len(policy["EnabledFolders"].([]string)) != 0 || policy["EnableMediaPlayback"] != false {
+		t.Fatalf("disabled policy=%v", policy)
+	}
 	// Restored members see their bound providers again.
-	enabled := false
-	if err := a.updateMemberProfile(alice.ID, &zero, &enabled, nil); err != nil {
+	if err := a.setMemberDisabled(alice.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if set, _ := a.memberAllowedLibrarySet(alice); !reflect.DeepEqual(set, wantSet) {
 		t.Fatalf("restored allowed=%v", set)
 	}
-	// Unbinding 115 leaves only Guangya libraries.
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/unbind") },
-		http.MethodPost, "/member/unbind", M{"Provider": "115"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("unbind 115: %d %s", w.Code, w.Body.String())
+	// Removing the 115 binding leaves only Guangya libraries.
+	if err := os.Remove(a.member.cookie115Path(alice.Name)); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := a.member.readBinding(alice.Name)
+	delete(rec.Providers, "115")
+	raw, _ := json.Marshal(rec)
+	if err := atomicPrivateFile(a.member.bindingPath(alice.Name), raw); err != nil {
+		t.Fatal(err)
 	}
 	if set, _ := a.memberAllowedLibrarySet(alice); !reflect.DeepEqual(set, map[string]bool{"libgy": true}) {
 		t.Fatalf("after unbind allowed=%v", set)
 	}
 
-	// Without a configured membership center legacy users stay unrestricted.
+	// Without a configured member center legacy users stay unrestricted.
 	if _, restricted := (&App{}).memberAllowedLibrarySet(User{Name: "legacy"}); restricted {
 		t.Fatal("nil member center must not restrict libraries")
 	}
@@ -258,320 +260,5 @@ func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 	}
 	if cfg := ame["Configuration"].(map[string]any); len(cfg["OrderedViews"].([]any)) != 4 {
 		t.Fatalf("admin orderedViews=%v", cfg["OrderedViews"])
-	}
-}
-
-func waitMemberStatus(t *testing.T, m *memberCenter, member, provider, want string) M {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	var last M
-	for time.Now().Before(deadline) {
-		if c := m.statusCached(member, provider); c != nil {
-			last = c
-			if toString(c["status"]) == want {
-				return c
-			}
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("status %s/%s did not reach %s; last=%v", member, provider, want, last)
-	return nil
-}
-
-func TestMemberProviderStatus115(t *testing.T) {
-	var mu sync.Mutex
-	mode := "vip"
-	seenCookie, seenUA := false, false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/base_info" {
-			w.WriteHeader(404)
-			return
-		}
-		mu.Lock()
-		m := mode
-		mu.Unlock()
-		if r.Header.Get("Cookie") == "UID=1; CID=2; SEID=3" {
-			mu.Lock()
-			seenCookie = true
-			mu.Unlock()
-		}
-		if r.Header.Get("User-Agent") == ua115 {
-			mu.Lock()
-			seenUA = true
-			mu.Unlock()
-		}
-		w.Header().Set("Content-Type", "application/json")
-		switch m {
-		case "vip":
-			w.Write([]byte(`{"state":1,"data":{"vip_info":{"level_name":"超级会员","expire_date":"2026-12-31"}}}`))
-		case "nonvip":
-			w.Write([]byte(`{"state":1,"data":{"vip_info":{"level_name":"非会员"}}}`))
-		case "errno":
-			w.Write([]byte(`{"state":0,"errno":40101032}`))
-		case "http401":
-			w.WriteHeader(http.StatusUnauthorized)
-		case "unknown":
-			w.Write([]byte(`{"state":0,"errno":999}`))
-		default:
-			w.Write([]byte(`not-json`))
-		}
-	}))
-	defer srv.Close()
-	oldURL := member115BaseInfoURL
-	member115BaseInfoURL = srv.URL + "/base_info"
-	t.Cleanup(func() { member115BaseInfoURL = oldURL })
-
-	a := testApp(t)
-	a.member = testMemberCenter(t)
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
-	alice := registerMember(t, a, "alice")
-	bindMember115(t, a, alice)
-
-	setMode := func(s string) { mu.Lock(); mode = s; mu.Unlock() }
-
-	setMode("vip")
-	v := a.member.query115Membership("alice")
-	if v["status"] != "vip" || v["level"] != "超级会员" || v["expire"] != "2026-12-31" {
-		t.Fatalf("vip status=%v", v)
-	}
-	if !seenCookie || !seenUA {
-		t.Fatalf("cookie/UA not sent: %v %v", seenCookie, seenUA)
-	}
-	setMode("nonvip")
-	if v := a.member.query115Membership("alice"); v["status"] != "non_vip" {
-		t.Fatalf("nonvip=%v", v)
-	}
-	setMode("errno")
-	if v := a.member.query115Membership("alice"); v["status"] != "expired" {
-		t.Fatalf("errno expired=%v", v)
-	}
-	setMode("http401")
-	if v := a.member.query115Membership("alice"); v["status"] != "expired" {
-		t.Fatalf("http401 expired=%v", v)
-	}
-	setMode("unknown")
-	if v := a.member.query115Membership("alice"); v["status"] != "unknown" {
-		t.Fatalf("unknown=%v", v)
-	}
-	if v := a.member.query115Membership("nobody"); v["status"] != "unknown" {
-		t.Fatalf("unbound query=%v", v)
-	}
-
-	// Async status lookup: first call reports checking, then caches for 6h.
-	setMode("vip")
-	first := a.memberProviderStatuses("alice", false)
-	if first["115"].(M)["status"] != "checking" {
-		t.Fatalf("first status=%v", first)
-	}
-	waitMemberStatus(t, a.member, "alice", "115", "vip")
-	if got := a.memberProviderStatuses("alice", false); got["115"].(M)["status"] != "vip" || got["115"].(M)["level"] != "超级会员" {
-		t.Fatalf("cached status=%v", got)
-	}
-	// Cached result survives upstream changes until TTL/refresh.
-	setMode("nonvip")
-	if got := a.memberProviderStatuses("alice", false); got["115"].(M)["status"] != "vip" {
-		t.Fatalf("cache not honored: %v", got)
-	}
-	if got := a.memberProviderStatuses("alice", true); got["115"].(M)["status"] != "checking" {
-		t.Fatalf("refresh status=%v", got)
-	}
-	waitMemberStatus(t, a.member, "alice", "115", "non_vip")
-
-	// Unbound providers remain marked unbound.
-	bob := registerMember(t, a, "bob")
-	out := a.memberProviderStatuses(bob.Name, false)
-	if out["115"].(M)["status"] != "unbound" || out["guangya"].(M)["status"] != "unbound" {
-		t.Fatalf("unbound statuses=%v", out)
-	}
-
-	// Profile exposes status metadata but never credential values.
-	setMode("vip")
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/profile") }, http.MethodGet, "/member/profile", nil)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"Providers"`) || strings.Contains(w.Body.String(), "UID=1") {
-		t.Fatalf("profile=%d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestMemberProviderStatusGuangya(t *testing.T) {
-	var mu sync.Mutex
-	mode := "vip"
-	tokenForAssets := func(r *http.Request) string {
-		return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	}
-	refreshCalls := 0
-	badHeaders := []string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		mu.Lock()
-		m := mode
-		mu.Unlock()
-		switch r.URL.Path {
-		case "/assets":
-			if r.Header.Get("X-Client-Id") != gyClient || r.Header.Get("dt") != "4" || r.Header.Get("X-Device-Name") != "PC-Policy" {
-				mu.Lock()
-				badHeaders = append(badHeaders, "assets:"+r.Header.Get("X-Client-Id")+":"+r.Header.Get("dt")+":"+r.Header.Get("X-Device-Name"))
-				mu.Unlock()
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			tok := tokenForAssets(r)
-			if tok == "tok-expired" {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			switch m {
-			case "vip":
-				w.Write([]byte(`{"code":0,"data":{"vipStatus":2,"svipStatus":0,"vipExpireTime":1798732800}}`))
-			case "nonvip":
-				w.Write([]byte(`{"code":0,"data":{"vipStatus":1,"svipStatus":0}}`))
-			case "expired":
-				w.Write([]byte(`{"code":0,"data":{"vipStatus":3}}`))
-			case "svip":
-				w.Write([]byte(`{"code":0,"data":{"vipStatus":1,"svipStatus":2}}`))
-			default:
-				w.Write([]byte(`{"code":1,"data":{}}`))
-			}
-		case "/token":
-			mu.Lock()
-			refreshCalls++
-			m := mode
-			mu.Unlock()
-			if r.Header.Get("X-Client-Id") != gyClient {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			var body M
-			if json.NewDecoder(r.Body).Decode(&body) != nil || body["grant_type"] != "refresh_token" || body["refresh_token"] != "ref-1" || body["client_id"] != gyClient {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if m == "refresh-fail" {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			w.Write([]byte(`{"access_token":"tok-new","refresh_token":"ref-2"}`))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	oldAssets, oldToken := memberGyAssetsURL, gyTokenURL
-	memberGyAssetsURL, gyTokenURL = srv.URL+"/assets", srv.URL+"/token"
-	t.Cleanup(func() { memberGyAssetsURL, gyTokenURL = oldAssets, oldToken })
-
-	a := testApp(t)
-	a.member = testMemberCenter(t)
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
-	setMode := func(s string) { mu.Lock(); mode = s; mu.Unlock() }
-
-	bob := registerMember(t, a, "bob")
-	bindMemberGY(t, a, bob, "tok-1", "ref-1")
-	setMode("vip")
-	v := a.member.queryGuangyaMembership("bob")
-	if v["status"] != "vip" {
-		t.Fatalf("vip=%v", v)
-	}
-	// vipExpireTime 1798732800 = 2027-01-01 00:00:00 UTC+8.
-	if v["expire"] != "2027-01-01" {
-		t.Fatalf("expire=%v", v)
-	}
-	setMode("nonvip")
-	if v := a.member.queryGuangyaMembership("bob"); v["status"] != "non_vip" {
-		t.Fatalf("nonvip=%v", v)
-	}
-	setMode("expired")
-	if v := a.member.queryGuangyaMembership("bob"); v["status"] != "expired" {
-		t.Fatalf("expired=%v", v)
-	}
-	setMode("svip")
-	if v := a.member.queryGuangyaMembership("bob"); v["status"] != "vip" {
-		t.Fatalf("svip=%v", v)
-	}
-	setMode("unknown")
-	if v := a.member.queryGuangyaMembership("bob"); v["status"] != "unknown" {
-		t.Fatalf("unknown=%v", v)
-	}
-
-	// 401 triggers a token refresh and retry.
-	setMode("vip")
-	carol := registerMember(t, a, "carol")
-	bindMemberGY(t, a, carol, "tok-expired", "ref-1")
-	mu.Lock()
-	beforeRefresh := refreshCalls
-	mu.Unlock()
-	if v := a.member.queryGuangyaMembership("carol"); v["status"] != "vip" {
-		t.Fatalf("refreshed=%v", v)
-	}
-	mu.Lock()
-	if refreshCalls != beforeRefresh+1 {
-		t.Fatalf("refresh calls=%d want %d", refreshCalls, beforeRefresh+1)
-	}
-	mu.Unlock()
-
-	// Failed refresh marks the account expired.
-	setMode("refresh-fail")
-	dave := registerMember(t, a, "dave")
-	bindMemberGY(t, a, dave, "tok-expired", "ref-1")
-	if v := a.member.queryGuangyaMembership("dave"); v["status"] != "expired" {
-		t.Fatalf("refresh fail=%v", v)
-	}
-
-	// Async cache + refresh for Guangya.
-	setMode("vip")
-	first := a.memberProviderStatuses("bob", false)
-	if first["guangya"].(M)["status"] != "checking" || first["115"].(M)["status"] != "unbound" {
-		t.Fatalf("first guangya=%v", first)
-	}
-	waitMemberStatus(t, a.member, "bob", "guangya", "vip")
-	setMode("nonvip")
-	if got := a.memberProviderStatuses("bob", false); got["guangya"].(M)["status"] != "vip" {
-		t.Fatalf("guangya cache not honored: %v", got)
-	}
-	if got := a.memberProviderStatuses("bob", true); got["guangya"].(M)["status"] != "checking" {
-		t.Fatalf("guangya refresh=%v", got)
-	}
-	waitMemberStatus(t, a.member, "bob", "guangya", "non_vip")
-
-	mu.Lock()
-	bad := append([]string(nil), badHeaders...)
-	mu.Unlock()
-	if len(bad) > 0 {
-		t.Fatalf("guangya device headers wrong: %v", bad)
-	}
-
-	// Admin user listing includes provider status without leaking credentials.
-	info := a.memberAdminInfo(bob, false)
-	raw, _ := json.Marshal(info)
-	if !strings.Contains(string(raw), `"Providers"`) || strings.Contains(string(raw), "tok-") || strings.Contains(string(raw), "ref-") {
-		t.Fatalf("admin info=%s", raw)
-	}
-	if users := a.usersWithRefresh(false); len(users) == 0 {
-		t.Fatal("no users returned")
-	} else {
-		b, _ := json.Marshal(users)
-		if !strings.Contains(string(b), `"Providers"`) || strings.Contains(string(b), "tok-1") || strings.Contains(string(b), "ref-1") {
-			t.Fatalf("users leaked credential or missing providers")
-		}
-	}
-	// HTTP admin listing with ?refresh=1 succeeds and returns status metadata.
-	var au User
-	if err := a.db.QueryRow("SELECT id,name,hash,admin,first_admin,max_devices FROM users WHERE admin=1 LIMIT 1").Scan(&au.ID, &au.Name, &au.Hash, &au.Admin, &au.First, &au.Max); err != nil {
-		t.Fatal(err)
-	}
-	at := memberToken(t, a, au)
-	w := memberReq(a, at, "GET", "/admin/users?refresh=1", nil)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"Providers"`) || strings.Contains(w.Body.String(), "tok-") || strings.Contains(w.Body.String(), "ref-") {
-		t.Fatalf("admin users refresh=%d %s", w.Code, w.Body.String())
-	}
-	// Drain any status refresh triggered by the admin request before closing servers.
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		a.member.statusMu.Lock()
-		pending := len(a.member.statusPending)
-		a.member.statusMu.Unlock()
-		if pending == 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }

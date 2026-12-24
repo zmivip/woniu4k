@@ -1,6 +1,6 @@
-# 播放改写、适配器与会员系统部署说明
+# 播放改写、适配器与播放凭据部署说明
 
-本文说明如何在 `compose.source.yaml` 部署中启用播放改写（签名 `/s`、`/gy/s` 代理）以及内置会员系统（注册 / 登录 / 115 Cookie 绑定 / 光鸭授权绑定 / 管理员管理）。
+本文说明如何在 `compose.source.yaml` 部署中启用播放改写（签名 `/s`、`/gy/s` 代理）以及播放适配器所需的凭据与用户授权。旧的会员中心（`/member` 页面、自助注册、绑定/解绑接口、上游会员状态查询）已移除；用户账号统一由管理员后台或 Emby 兼容接口管理，播放凭据仍以适配器要求的文件格式保存在 `playback/` 目录中。
 
 ## 1. 架构概览
 
@@ -12,14 +12,14 @@ woniu4k（:8097）
    │  进程内代理（proxyPlaybackAdapter）
    ├── /s/    → 127.0.0.1:19410（playback-p115 sidecar，SERVICE_MODE=p115）
    └── /gy/s/ → 127.0.0.1:19420（playback-gy   sidecar，SERVICE_MODE=gy）
-                       │  每次请求通过会员桥校验
+                       │  每次请求通过播放凭据授权桥校验
                        ▼
               127.0.0.1:19409 /internal/member/authorize（woniu4k 内，仅回环，Bearer auth.key）
 ```
 
-- 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），因此适配器与会员桥只监听 `127.0.0.1`，不额外暴露端口。
+- 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），因此适配器与授权桥只监听 `127.0.0.1`，不额外暴露端口。
 - `playback` 适配器二进制来自 `go-playback` 构建产物，由 `compose.source.yaml` 挂载到 sidecar 的 `/usr/local/bin/playback`。
-- 会员系统完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile`），不依赖额外的 Python 容器或 SQLite。
+- 播放凭据授权完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile` 仅保存禁用状态），不依赖额外的 Python 容器或 SQLite。
 
 ## 2. 目录与密钥
 
@@ -31,7 +31,7 @@ mkdir -p playback/bin playback/state/gy/users playback/shared/member/bindings pl
 # 32 字节随机密钥：播放 URL 签名 + Cookie 加密（建议同值）
 openssl rand -hex 16 > playback/state/secret.key
 cp playback/state/secret.key playback/shared/cookie.key
-# 光鸭适配器密钥（>=16 字节）与会员桥密钥（>=32 字节）
+# 光鸭适配器密钥（>=16 字节）与授权桥密钥（>=32 字节）
 openssl rand -hex 16 > playback/state/gy/secret.key
 openssl rand -hex 32 > playback/shared/auth.key
 # 光鸭白名单（可先为空对象，后续按分享条目补充）
@@ -49,11 +49,25 @@ install -m 0755 /path/to/go-playback/bin/playback playback/bin/playback
 | --- | --- | --- |
 | `/app/playback/state/secret.key` | `./playback/state/secret.key` | 播放 URL HMAC 密钥（≥16 字节） |
 | `/app/playback/shared/cookie.key` | `./playback/shared/cookie.key` | 115 Cookie 加密密钥（≥16 字节，建议与 secret.key 相同） |
-| `/app/playback/shared/auth.key` | `./playback/shared/auth.key` | 会员桥 Bearer 密钥（≥32 字节，hex 编码后作 Bearer） |
-| `/app/playback/shared/member/bindings/<member>.json` | 同左 | 绑定记录（providers 与绑定时间） |
+| `/app/playback/shared/auth.key` | `./playback/shared/auth.key` | 授权桥 Bearer 密钥（≥32 字节，hex 编码后作 Bearer） |
+| `/app/playback/shared/member/bindings/<member>.json` | 同左 | 绑定记录（`member` 与 `providers`） |
 | `/app/playback/shared/cookies/<member>.ck.enc` | 同左 | 115 Cookie 密文（XOR-SHA256 流，mode 0600） |
 | `/app/playback/gy/users/<member>.json` | `./playback/state/gy/users/<member>.json` | 光鸭凭据（generation / state / tokens） |
 | `/app/playback/gy/episodes.json` | `./playback/state/gy/episodes.json` | 光鸭分享白名单 |
+
+绑定记录示例（`bindings/<member>.json`）：
+
+```json
+{
+  "member": "111111",
+  "providers": {
+    "115": { "bound_at": 1795841008 },
+    "guangya": { "bound_at": 1795841008 }
+  }
+}
+```
+
+`providers` 中存在对应键且凭据文件存在，才会通过授权桥与库可见性判定。
 
 ## 3. 启用配置（`.env`）
 
@@ -64,8 +78,6 @@ install -m 0755 /path/to/go-playback/bin/playback playback/bin/playback
 PLAYBACK_REWRITE=1
 # 签名播放地址的公网入口（Emby 客户端能访问到的 woniu4k 地址）
 PUBLIC_STREAM_BASE=http://154.23.160.58:8097
-# 首次部署时允许会员自助注册（之后可在后台“用户 → 注册设置”切换）
-MEMBER_REGISTER=1
 ```
 
 然后：
@@ -80,22 +92,21 @@ docker compose -f compose.source.yaml up -d --build
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `PLAYBACK_REWRITE` | 关 | `1/true/on` 启用播放改写与会员桥 |
+| `PLAYBACK_REWRITE` | 关 | `1/true/on` 启用播放改写与授权桥 |
 | `PUBLIC_STREAM_BASE` | 无 | 签名 URL 的公开基址（`scheme://host[:port]`，不带路径） |
 | `STREAM_KEY_FILE` | 无 | 播放签名密钥文件（≥16 字节） |
 | `GY_DIR` | 无 | 光鸭目录：`secret.key`、`episodes.json`、`users/` |
 | `P115_LOCAL_URL` | 无 | p115 适配器地址（`http://127.0.0.1:19410`） |
 | `GY_LOCAL_URL` | 无 | 光鸭适配器地址（`http://127.0.0.1:19420`） |
-| `MEMBER_AUTH_LISTEN` | 空（不启用） | 会员桥监听地址，必须为回环地址（`127.0.0.1:19409`） |
-| `MEMBER_AUTH_KEY_FILE` | 无 | 会员桥共享密钥（≥32 字节） |
+| `MEMBER_AUTH_LISTEN` | 空（不启用） | 授权桥监听地址，必须为回环地址（`127.0.0.1:19409`） |
+| `MEMBER_AUTH_KEY_FILE` | 无 | 授权桥共享密钥（≥32 字节） |
 | `MEMBER_PORTAL_DATA` | `MEDIA_INFO_ROOT/member` | 绑定记录目录 |
 | `MEMBER_COOKIE_DIR` | `<dataDir>/cookies` | 115 Cookie 密文目录 |
 | `MEMBER_GY_DIR` | `<dataDir>/gy` | 光鸭目录（应与 `GY_DIR` 一致） |
 | `MEMBER_COOKIE_KEY_FILE` | 回退 `STREAM_KEY_FILE` | 115 Cookie 加密密钥文件 |
-| `MEMBER_REGISTER` | 开 | 初始注册开关（`0/false/off/no` 关闭） |
 
 > 只有 `PLAYBACK_REWRITE` 启用时才会创建 `playback` 前端；相关目录/密钥缺失会启动失败。至少需要 `PUBLIC_STREAM_BASE`、`STREAM_KEY_FILE`（真实存在且 ≥16 字节）。
-> 会员系统（`member_profile` 表、`/member` 页面）始终可用，但 115/光鸭绑定函数在未配置对应目录/密钥时会报错。
+> `MEMBER_*` 变量名沿用适配器约定，用于定位凭据文件与授权桥，不再对应独立会员中心。
 
 ## 4. 反向代理（可选）
 
@@ -111,63 +122,52 @@ emby.example.com:8443 {
 
 并设置 `PUBLIC_STREAM_BASE=https://emby.example.com:8443`。
 
-## 5. 会员系统使用
+## 5. 用户与播放凭据
 
-### 会员端（`/member` 或 `/portal`）
+### 账号管理
 
-- 注册：`POST /member/register`，JSON `{ "Name", "Password", "Qq" }`；用户名为 2–24 位字母/数字/下划线/汉字/连字符；密码 6–72 位。注册是否开放由后台“注册设置”或 `MEMBER_REGISTER` 控制。
-- 页面登录使用 Emby 登录接口（`POST /Users/AuthenticateByName` 或 `POST /Users/Authenticate`），获得 `AccessToken` 后访问会员接口；过期或禁用账号登录返回 403 并给出原因。
-- 会员接口（均需 `X-Emby-Token` / `Authorization` 登录态）：
-  - `GET /member/profile`：账号、到期时间、禁用、QQ、绑定状态与上游会员状态 `Providers.115` / `Providers.guangya`（不返回任何凭据值）。
-  - `POST /member/bind/115/cookie`：`{ "Cookie", "Member"? }`，粘贴 115 Cookie（需含 `UID`/`CID`/`SEID`），先远端校验再加密落盘。
-  - `POST /member/bind/115/qr` → `{ "Token", "ExpiresIn", "Content", "Image" }`；轮询 `POST /member/bind/115/qr/status` `{ "Token" }` 完成扫码绑定。
-  - `POST /member/bind/guangya/credential`：`{ "Record", "Member"? }`（粘贴 `go-playback` 格式凭据 JSON）。
-  - `POST /member/bind/guangya/qr` → `{ "Token", "AuthorizationUrl", "UserCode", "ExpiresIn", "Interval", "Image" }`；轮询 `POST /member/bind/guangya/qr/status` `{ "Token" }` 完成设备码授权。
-  - `POST /member/unbind`：`{ "Provider": "115"|"guangya", "Member"? }`。
-  - 普通会员只能操作自己；管理员可通过 `Member` 字段为指定非管理员账号绑定/解绑。
-- 授权桥：`GET /internal/member/authorize?member=<name>&provider=<115|guangya>`（仅回环监听，`Authorization: Bearer <hex(auth.key)>`），仅当账号存在、未禁用、未过期、且（若为普通会员）已有对应绑定记录时返回 `{"allowed":true}`。
+- 账号由管理员在后台“用户”页或通过 Emby 兼容接口创建/修改：`POST /admin/users`、`PUT /admin/users`、`POST /Users/New`、`PUT /Users/{id}/Policy`、`POST /admin/user-identity` 等。
+- 已移除旧会员中心相关路由：`/member`、`/portal`、`/member/*`、`/admin/members/unbind`、`/admin/members/settings` 均返回 404；`/admin/users` 不再返回 `Member` 字段，`/admin/site` 不再包含注册开关。
+- 禁用账号：后台“修改用户权限”勾选“禁用账号”或调用 `PUT /Users/{id}/Policy` 设置 `IsDisabled=true`（内部写入 `member_profile.disabled`）。禁用后立即撤销该用户的 token 与播放记录，登录、鉴权、播放授权与库可见性全部被拒绝；取消禁用后恢复。
+- 管理员、首位管理员与 API key 不受播放与库可见性限制。
 
-### 会员可见库规则（按绑定前缀）
+### 凭据文件
 
-普通会员的媒体库可见范围按绑定情况收窄（对应原 Python `policy.py::binding_policy`）：
+- 115：`cookies/<member>.ck.enc` 为 `base64(nonce8 || XOR(sha256(cookieKey || nonce || counter_BE8)))` 加密的 Cookie 字符串（需含 `UID`/`CID`/`SEID`）；`cookieKey` 读取 `MEMBER_COOKIE_KEY_FILE`（回退 `STREAM_KEY_FILE`）。
+- 光鸭：`gy/users/<member>.json` 为 `go-playback` 凭据 JSON（`generation` / `state` / `tokens`）。
+- 授权桥：`GET /internal/member/authorize?member=<name>&provider=<115|guangya>`（仅回环监听，`Authorization: Bearer <hex(auth.key)>`）。仅当账号存在且非管理员、未被禁用、允许播放、绑定记录中 `member` 匹配且包含对应 provider、对应凭据为普通文件时返回 `{"allowed":true}`。
+- 用户名修改后，`bindings/<旧名>.json`、`cookies/<旧名>.ck.enc`、`gy/users/<旧名>.json` 会自动迁移到新用户名；删除用户会清理这些文件。
+
+### 媒体库可见规则（按绑定前缀）
+
+普通用户的媒体库可见范围按绑定情况收窄：
 
 | 账号类型 | 可见媒体库 |
 | --- | --- |
 | 管理员、首位管理员、API key | 全部（`Policy.EnableAllFolders=true`） |
-| 未绑定任何凭据的普通会员 | 无 |
+| 未绑定任何凭据的普通用户 | 无 |
 | 已绑定 115 | 库名以 `115-` 开头的媒体库 |
 | 已绑定光鸭 | 库名以 `光鸭-` 开头的媒体库 |
 | 两者都绑定 | 上述两类库的并集 |
-| 已到期或被禁用 | 无（同时登录/令牌校验返回 401/403） |
+| 被禁用 | 无（同时登录/令牌校验返回 401/403） |
 
 - 过滤覆盖：库列表（`/Library/VirtualFolders`、`/Library/MediaFolders`、`/Users/{id}/Views`、根节点 `ChildCount` 与 `Configuration.OrderedViews`）、`/Items`（含 `ParentId`、递归、搜索、`/Items/Counts`）、详情、`/Items/{id}/Similar`、`/Items/{id}/PlaybackInfo`、`/Videos/{id}/Stream`、图片（`/Items/{id}/Images/*`）、演员（`/Persons`）、类型（`/Genres`、`/Items/Filters*`）、推荐种子、多版本 `MediaSources`、`/Sessions/Playing*` 上报。
 - 不可见库还原本为 404（媒体/图片/播放源），播放进度上报为 403。
 - `GET /Users/Me`（及用户 DTO）的 `Policy.EnableAllFolders=false`、`Policy.EnabledFolders` 为允许的库 ID 列表。
 - 库名前缀必须完整匹配（如 `115-`、`光鸭-`）；`1150-` 之类不会命中。媒体库改名后即时生效。
+- 兼容 Emby 的 `POST /Users/{id}/Policy` 写入的 `user_folder_policy` 只能在上述规则基础上进一步收窄，不能放宽。
 
-### 上游会员状态（115 / 光鸭）
+### 后台与运维接口
 
-`/member/profile` 与后台用户列表附带各绑定提供方的会员状态（对应原 Python `provider_membership.py`），不暴露任何 Cookie/Token：
-
-- 115：`GET https://passportapi.115.com/app/1.0/web/26.0/user/base_info`（使用该会员的 115 Cookie），`state==1` 时按 `vip_info.level_name`/`vip` 判定：`原石用户/非会员/普通用户` → `non_vip`，其余 → `vip`（附 `level`、`expire`；`errno` 40101032/40101035 或 HTTP 401/403 → `expired`）。
-- 光鸭：`POST https://api.guangyapan.com/assets/v1/get_assets`（`dt: 4`，Bearer token，带设备头与 `X-Client-Id`）；401/403 时用 `refresh_token` 向官方 token 端点换新并重试一次，失败 → `expired`；`vipStatus`/`svipStatus`：2 → `vip`（附东八区日期 `expire`）、3 → `expired`、0/1 → `non_vip`，`code != 0` → `unknown`。
-- 状态值：`vip`、`non_vip`、`expired`、`unknown`（查询失败/上游异常）、`checking`（已排队刷新）、`unbound`（未绑定）。
-- 缓存：内存缓存 6 小时（`memberStatusTTL`）；未命中时接口先返回 `checking` 并异步刷新（并发上限 8，按会员+提供方去重）。`GET /admin/users?refresh=1`（后台“刷新会员状态”按钮）会清空状态缓存后重新查询。
-- 状态仅作展示与运维参考，不参与播放授权判定；缓存为进程内，重启后清空。
-
-### 管理员端（后台 `/` 的“用户”页）
-
-- 用户列表显示会员状态（到期/禁用/115/光鸭绑定）以及 115/光鸭上游会员状态 chip（`Member.Providers`，颜色区分 `vip/non_vip/expired/checking/unknown`），头部“刷新会员状态”调用 `GET /admin/users?refresh=1`。
-- 行菜单“会员设置”：到期时间（按日期选择，当日 23:59:59 生效；清空为不过期）、禁用开关、QQ。
-- 行菜单“解绑115 / 解绑光鸭”：清除对应绑定与凭据文件（禁用账号时同时撤销 token 与播放记录，并阻止播放与会员桥授权）。
-- 用户页头部“注册设置”：切换会员自助注册开关（`GET/PUT /admin/members/settings`，body `{"RegisterOpen":bool}`）。
+- 后台“用户”页显示禁用状态与播放权限，行菜单可修改用户名/密码、修改用户权限（含禁用开关）与删除用户。
 - 概览页“播放改写 / 播放适配器”展示 `GET /admin/status` 的 `PlaybackRewrite`：`Enabled`、`PublicStreamBase`、适配器 `Configured/Healthy` 等；`/health` 在启用时附带 `playback` 状态。
-- 创建/编辑用户的 `POST/PUT /admin/users` 支持 `ExpireAt`（Unix 秒，0 为不过期）、`Disabled`、`Qq`。
-- 后台“运维控制台”新增系统监控、播放中心、任务与日志、站点与会员设置四页及 `/admin/system`、`/admin/playback`、`/admin/tasks`、`GET/PUT /admin/site` 接口，详见 [ops-console.md](ops-console.md)。
+- 后台“运维控制台”包含系统监控、播放中心、任务与日志、站点设置四页及 `/admin/system`、`/admin/playback`、`/admin/tasks`、`GET/PUT /admin/site` 接口，详见 [ops-console.md](ops-console.md)。
 
-### 改名迁移
+### EmbyHub 兼容接口
 
-管理员修改用户名成功后，`bindings/<旧名>.json`、`cookies/<旧名>.ck.enc`、`gy/users/<旧名>.json` 会自动迁移到新用户名。
+- `POST /user_usage_stats/submit_custom_query`：接收 EmbyHub 的 `{"CustomQueryString": "..."}`（SQLite 风格只读 SQL，仅允许查询 `PlaybackActivity`），服务端翻译为 PostgreSQL 查询后返回 `{"columns":[...],"results":[[...]]}`，列名保留 EmbyHub 期望的 CamelCase 别名。支持 `SELECT *`、`rowid`、`COUNT/SUM/COALESCE`、`GROUP BY`（自动补齐 SQLite 宽松分组列）、`LIKE`、`IN`、`date('now',...)`、`date(col)`、`strftime` 等形态；拒绝写语句、多语句、注释、`?` 占位符与非 `PlaybackActivity` 表。
+- 播放历史持久化在 PostgreSQL 表 `playbackactivity`（`logPlayback` 写入，播放进度/结束时更新 `playduration`）。
+- `GET /System/ActivityLog/Entries`：返回 `{"Items":[{Id,Name,Overview,ShortOverview,Type,ItemId,Date,UserId,Severity}],"TotalRecordCount":n}`，支持 `StartIndex`、`Limit`（≤1000）、`MinDate`、`HasUserId`，数据来自内存活动日志（重启清空）。
 
 ## 6. 验证清单
 
@@ -185,20 +185,18 @@ curl -s http://127.0.0.1:8097/health
 docker compose -f compose.source.yaml exec woniu4k sh -c \
   'wget -qO- http://127.0.0.1:19410/healthz; wget -qO- http://127.0.0.1:19420/healthz'
 
-# 4. 会员页面
+# 4. 旧会员中心已下线（期望 404）
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
 
-# 5. 会员库可见性与上游状态（需先登录获取 token）
+# 5. 库可见性（需先登录获取 token）
 #    GET /Users/Me 中 Policy.EnableAllFolders=false、EnabledFolders 仅含绑定前缀对应的库 ID
-#    GET /admin/users?refresh=1 返回每个会员的 Member.Providers（不含凭据原文）
 ```
 
 ## 7. 安全与运维提示
 
 - `playback/` 目录含密钥与明文/密文凭据写入路径，务必 0700/0600 并排除在版本库之外（`.gitignore` 已忽略 `playback/` 与 `*.key`）。
-- 会员桥仅允许回环地址，缺失/密钥不足 32 字节时 woniu4k 会拒绝启用。
-- 115 Cookie 采用 `base64(nonce8 || XOR(sha256(cookieKey || nonce || counter_BE8)))` 加密存储；解绑/禁用不会保留旧文件。
-- 播放地址签名带 `u`（会员名）与有效期，适配器每次请求实时校验会员状态（到期/禁用即时生效，不依赖缓存）。
-- 会员可见库按 `115-`/`光鸭-` 库名前缀限制，属于展示面收敛；适配器与 `/s`、`/gy/s` 播放授权仍独立校验绑定与到期/禁用状态。
-- 上游会员状态查询会携带该会员凭据访问 115/光鸭官方接口，结果只在内存缓存 6 小时且不落盘、不回显凭据。
+- 授权桥仅允许回环地址，缺失/密钥不足 32 字节时 woniu4k 会拒绝启用。
+- 115 Cookie 采用 `base64(nonce8 || XOR(sha256(cookieKey || nonce || counter_BE8)))` 加密存储。
+- 播放地址签名带 `u`（用户名）与有效期，适配器每次请求实时校验账号状态（禁用即时生效，不依赖缓存）。
+- 媒体库可见性按 `115-`/`光鸭-` 库名前缀限制，属于展示面收敛；适配器与 `/s`、`/gy/s` 播放授权仍独立校验绑定与禁用状态。
 - 公网使用 IP:8097 为明文 HTTP；建议改为 HTTPS 域名反代后再设 `PUBLIC_STREAM_BASE=https://...`。

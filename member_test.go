@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func testMemberCenter(t *testing.T) *memberCenter {
@@ -26,21 +28,6 @@ func testMemberCenter(t *testing.T) *memberCenter {
 	t.Setenv("MEMBER_GY_DIR", filepath.Join(dir, "gy"))
 	t.Setenv("MEMBER_COOKIE_KEY_FILE", keyPath)
 	return memberFromEnv()
-}
-
-func stubMemberValidators(t *testing.T, v115 func(string) error, vgy func(map[string]string, string) error) {
-	t.Helper()
-	old115, oldGY := validate115CookieRemote, validateGuangyaAccount
-	if v115 != nil {
-		validate115CookieRemote = v115
-	}
-	if vgy != nil {
-		validateGuangyaAccount = vgy
-	}
-	t.Cleanup(func() {
-		validate115CookieRemote = old115
-		validateGuangyaAccount = oldGY
-	})
 }
 
 func callMember(t *testing.T, fn func(http.ResponseWriter, *http.Request), method, target string, body any) *httptest.ResponseRecorder {
@@ -71,13 +58,51 @@ func memberUser(t *testing.T, a *App, name string) User {
 	return u
 }
 
-func registerMember(t *testing.T, a *App, name string) User {
+func createMemberUser(t *testing.T, a *App, name, password string) User {
 	t.Helper()
-	w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": name, "Password": "secret12345", "Qq": "10001"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("register %s: %d %s", name, w.Code, w.Body.String())
+	h, err := bcrypt.GenerateFromPassword([]byte(password), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := "u-" + name
+	if _, e := a.db.Exec("INSERT INTO users(id,name,hash,admin,first_admin,max_devices) VALUES(?,?,?,0,0,2)", uid, name, string(h)); e != nil {
+		t.Fatalf("create user %s: %v", name, e)
 	}
 	return memberUser(t, a, name)
+}
+
+func writeMemberBinding(t *testing.T, m *memberCenter, member string, providers ...string) {
+	t.Helper()
+	rec := bindingRecord{Member: member, Providers: map[string]bindingProvider{}}
+	for _, p := range providers {
+		rec.Providers[p] = bindingProvider{BoundAt: time.Now().Unix()}
+	}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicPrivateFile(m.bindingPath(member), raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeMember115Credential(t *testing.T, m *memberCenter, member, cookie string) {
+	t.Helper()
+	enc, err := encode115Cookie(m.cookieKey, cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicPrivateFile(m.cookie115Path(member), enc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeMemberGYCredential(t *testing.T, m *memberCenter, member string) {
+	t.Helper()
+	body := `{"generation":"1","state":{"client_id":"test","token_endpoint":"https://example.invalid/token"},"tokens":{"access_token":"tok-1","refresh_token":"ref-1"}}`
+	if err := atomicPrivateFile(m.gyCredentialPath(member), []byte(body)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMemberCookieCryptoRoundTrip(t *testing.T) {
@@ -112,156 +137,56 @@ func TestMemberCookieCryptoRoundTrip(t *testing.T) {
 	}
 }
 
-func TestMemberBindAuthorizeAndExpiry(t *testing.T) {
+func TestMemberPlaybackCredentialsAndDisable(t *testing.T) {
 	a := testApp(t)
 	a.member = testMemberCenter(t)
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
 	p := testPlaybackFront(t, "")
 	p.memberDataDir = a.member.dataDir
 	p.cookieDir = a.member.cookieDir
 	p.gyUsersDir = a.member.gyDir
 	a.playFront = p
 
-	alice := registerMember(t, a, "alice")
-	if prof := a.memberProfile(alice.ID); prof.Qq != "10001" {
-		t.Fatalf("profile qq=%q", prof.Qq)
-	}
+	alice := createMemberUser(t, a, "alice", "secret12345")
+	writeMemberBinding(t, a.member, "alice", "115", "guangya")
+	writeMember115Credential(t, a.member, "alice", "UID=1; CID=2; SEID=3")
+	writeMemberGYCredential(t, a.member, "alice")
 
-	// 115 cookie binding.
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/bind/115/cookie") },
-		http.MethodPost, "/member/bind/115/cookie", M{"Cookie": "UID=1; CID=2; SEID=3"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("bind 115: %d %s", w.Code, w.Body.String())
+	if !p.authorizeMember(a, "alice", "115") || !p.authorizeMember(a, "alice", "guangya") {
+		t.Fatal("bound member not authorized")
 	}
-	enc, err := os.ReadFile(a.member.cookie115Path("alice"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := decode115Cookie(a.member.cookieKey, enc); err != nil || got != "UID=1; CID=2; SEID=3" {
-		t.Fatalf("stored cookie mismatch: %q %v", got, err)
+	if _, err := os.Stat(a.member.cookie115Path("alice")); err != nil {
+		t.Fatalf("cookie file missing: %v", err)
 	}
 	if st, err := os.Lstat(a.member.cookie115Path("alice")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("cookie file mode: %v %v", st, err)
 	}
-	if !p.authorizeMember(a, "alice", "115") {
-		t.Fatal("115 binding not authorized")
-	}
-	if p.authorizeMember(a, "alice", "guangya") {
-		t.Fatal("unbound provider authorized")
-	}
 
-	// Guangya credential binding.
-	record := M{
-		"state":  M{"token_endpoint": gyTokenEndpoint, "headers": M{"x-device-name": "PC-Test"}},
-		"tokens": M{"access_token": "tok-1", "refresh_token": "ref-1"},
-	}
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/bind/guangya/credential") },
-		http.MethodPost, "/member/bind/guangya/credential", M{"Record": record})
-	if w.Code != http.StatusOK {
-		t.Fatalf("bind guangya: %d %s", w.Code, w.Body.String())
-	}
-	raw, err := os.ReadFile(filepath.Join(a.member.gyDir, "users", "alice.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var stored struct {
-		Generation string `json:"generation"`
-		State      struct {
-			ClientID      string            `json:"client_id"`
-			TokenEndpoint string            `json:"token_endpoint"`
-			Headers       map[string]string `json:"headers"`
-		} `json:"state"`
-		Tokens map[string]string `json:"tokens"`
-	}
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		t.Fatal(err)
-	}
-	if stored.Generation == "" || stored.State.ClientID != gyClient || stored.State.TokenEndpoint != gyTokenEndpoint || stored.Tokens["access_token"] != "tok-1" || stored.Tokens["refresh_token"] != "ref-1" {
-		t.Fatalf("unexpected gy credential: %s", raw)
-	}
-	if stored.State.Headers["X-Device-Name"] != "PC-Test" {
-		t.Fatalf("supplied header not preserved: %v", stored.State.Headers)
-	}
-	if !p.authorizeMember(a, "alice", "guangya") {
-		t.Fatal("guangya binding not authorized")
-	}
-
-	// Profile reports metadata only.
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/profile") }, http.MethodGet, "/member/profile", nil)
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "tok-1") || strings.Contains(w.Body.String(), "UID=1") {
-		t.Fatalf("profile leaked credential: %d %s", w.Code, w.Body.String())
-	}
-
-	// Unbind 115 removes credential and provider, keeps guangya.
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, alice, "/member/unbind") }, http.MethodPost, "/member/unbind", M{"Provider": "115"})
-	if w.Code != http.StatusOK {
-		t.Fatalf("unbind: %d %s", w.Code, w.Body.String())
-	}
-	if _, err := os.Stat(a.member.cookie115Path("alice")); !os.IsNotExist(err) {
-		t.Fatalf("cookie file still present: %v", err)
-	}
-	if p.authorizeMember(a, "alice", "115") {
-		t.Fatal("unbound 115 still authorized")
-	}
-	if !p.authorizeMember(a, "alice", "guangya") {
-		t.Fatal("guangya lost after unbinding 115")
-	}
-
-	// Expiry blocks playback, adapter authorization and canPlay.
-	expired := time.Now().Add(-time.Hour).Unix()
-	if err := a.updateMemberProfile(alice.ID, &expired, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if reason := a.memberBlocked(alice); reason != "账号已到期" {
-		t.Fatalf("blocked reason=%q", reason)
-	}
-	if a.canPlay(alice.ID) || p.authorizeMember(a, "alice", "guangya") {
-		t.Fatal("expired member still allowed")
-	}
-	// Disabled blocks even with a future expiry.
-	future := time.Now().Add(24 * time.Hour).Unix()
-	disabled := true
-	if err := a.updateMemberProfile(alice.ID, &future, &disabled, nil); err != nil {
+	// Disabled accounts are blocked everywhere: login, token auth, playback
+	// authorization and library visibility.
+	if err := a.setMemberDisabled(alice.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if reason := a.memberBlocked(alice); reason != "账号已被禁用" {
 		t.Fatalf("blocked reason=%q", reason)
 	}
-	if a.canPlay(alice.ID) || p.authorizeMember(a, "alice", "guangya") {
-		t.Fatal("disabled member still allowed")
+	if a.canPlay(alice.ID) || p.authorizeMember(a, "alice", "115") || p.authorizeMember(a, "alice", "guangya") {
+		t.Fatal("disabled member still allowed to play")
 	}
+	if w := callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "alice", "Pw": "secret12345"}); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "禁用") {
+		t.Fatalf("disabled login: %d %s", w.Code, w.Body.String())
+	}
+	if set, restricted := a.memberAllowedLibrarySet(alice); !restricted || len(set) != 0 {
+		t.Fatalf("disabled allowed=%v restricted=%v", set, restricted)
+	}
+
 	// Restoring clears the block.
-	enabled := false
-	zero := int64(0)
-	if err := a.updateMemberProfile(alice.ID, &zero, &enabled, nil); err != nil {
+	if err := a.setMemberDisabled(alice.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if a.memberBlocked(alice) != "" || !a.canPlay(alice.ID) || !p.authorizeMember(a, "alice", "guangya") {
 		t.Fatal("restored member still blocked")
 	}
-
-	// Renaming moves credential and binding files.
-	a.memberRename("alice", "alice2")
-	if _, err := os.Stat(a.member.cookie115Path("alice")); !os.IsNotExist(err) {
-		t.Fatal("old cookie path remained after rename")
-	}
-	if _, err := os.Stat(filepath.Join(a.member.gyDir, "users", "alice2.json")); err != nil {
-		t.Fatalf("gy credential not moved: %v", err)
-	}
-	rec, err := a.member.readBinding("alice2")
-	if err != nil || rec.Member != "alice2" || rec.Providers["guangya"].BoundAt == 0 {
-		t.Fatalf("binding not moved: %+v %v", rec, err)
-	}
-}
-
-func TestMemberLoginBlockedAndRegistrationSwitch(t *testing.T) {
-	a := testApp(t)
-	a.member = testMemberCenter(t)
-	bob := registerMember(t, a, "bob")
-	login := func() *httptest.ResponseRecorder {
-		return callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "bob", "Pw": "secret12345"})
-	}
-	w := login()
+	w := callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "alice", "Pw": "secret12345"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("login: %d %s", w.Code, w.Body.String())
 	}
@@ -271,141 +196,58 @@ func TestMemberLoginBlockedAndRegistrationSwitch(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || session.AccessToken == "" {
 		t.Fatalf("missing token: %s", w.Body.String())
 	}
-
-	expired := time.Now().Add(-time.Minute).Unix()
-	if err := a.updateMemberProfile(bob.ID, &expired, nil, nil); err != nil {
-		t.Fatal(err)
+	r := httptest.NewRequest(http.MethodGet, "/Users/me", nil)
+	r.Header.Set("X-Emby-Token", session.AccessToken)
+	if _, err := a.auth(r); err != nil {
+		t.Fatalf("token auth failed: %v", err)
 	}
-	if w := login(); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "到期") {
-		t.Fatalf("expired login: %d %s", w.Code, w.Body.String())
+
+	// Renaming moves credential and binding files.
+	a.memberRename("alice", "alice2")
+	if _, err := os.Stat(a.member.cookie115Path("alice")); !os.IsNotExist(err) {
+		t.Fatal("old cookie path remained after rename")
+	}
+	if _, err := os.Stat(a.member.gyCredentialPath("alice2")); err != nil {
+		t.Fatalf("gy credential not moved: %v", err)
+	}
+	rec, err := a.member.readBinding("alice2")
+	if err != nil || rec.Member != "alice2" || rec.Providers["115"].BoundAt == 0 || rec.Providers["guangya"].BoundAt == 0 {
+		t.Fatalf("binding not moved: %+v %v", rec, err)
+	}
+
+	// Deleting a user removes all credential files.
+	a.deleteMemberFiles("alice2")
+	for _, path := range []string{a.member.bindingPath("alice2"), a.member.cookie115Path("alice2"), a.member.gyCredentialPath("alice2")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("credential remained after delete: %s %v", path, err)
+		}
+	}
+}
+
+func TestMemberDisabledTokenRejected(t *testing.T) {
+	a := testApp(t)
+	a.member = testMemberCenter(t)
+	bob := createMemberUser(t, a, "bob", "secret12345")
+	w := callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "bob", "Pw": "secret12345"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("login: %d %s", w.Code, w.Body.String())
+	}
+	var session struct {
+		AccessToken string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || session.AccessToken == "" {
+		t.Fatalf("missing token: %s", w.Body.String())
+	}
+	if err := a.setMemberDisabled(bob.ID, true); err != nil {
+		t.Fatal(err)
 	}
 	r := httptest.NewRequest(http.MethodGet, "/Users/me", nil)
 	r.Header.Set("X-Emby-Token", session.AccessToken)
 	if _, err := a.auth(r); err == nil {
-		t.Fatal("expired token still authenticated")
+		t.Fatal("disabled token still authenticated")
 	}
-	disabled := true
-	zero := int64(0)
-	if err := a.updateMemberProfile(bob.ID, &zero, &disabled, nil); err != nil {
-		t.Fatal(err)
-	}
-	if w := login(); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "禁用") {
+	if w := callMember(t, a.login, http.MethodPost, "/Users/authenticatebyname", M{"Username": "bob", "Pw": "secret12345"}); w.Code != http.StatusForbidden {
 		t.Fatalf("disabled login: %d %s", w.Code, w.Body.String())
-	}
-
-	if err := a.setRegistrationOpen(false); err != nil {
-		t.Fatal(err)
-	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret12345"}); w.Code != http.StatusForbidden {
-		t.Fatalf("register while closed: %d %s", w.Code, w.Body.String())
-	}
-	if err := a.setRegistrationOpen(true); err != nil {
-		t.Fatal(err)
-	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "carol", "Password": "secret12345"}); w.Code != http.StatusOK {
-		t.Fatalf("register while open: %d %s", w.Code, w.Body.String())
-	}
-	if w := callMember(t, a.memberRegister, http.MethodPost, "/member/register", M{"Name": "Carol", "Password": "secret12345"}); w.Code != http.StatusConflict {
-		t.Fatalf("duplicate case-insensitive register: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestMember115QRFlow(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/token/":
-			w.Write([]byte(`{"data":{"uid":"u1","time":"t1","sign":"s1","qrcode":"https://example.invalid/qr"}}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/status/":
-			if r.URL.Query().Get("uid") != "u1" || r.URL.Query().Get("sign") != "s1" {
-				w.WriteHeader(400)
-				return
-			}
-			w.Write([]byte(`{"data":{"status":2}}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/login/":
-			if err := r.ParseForm(); err != nil || r.PostForm.Get("app") != "tv" || r.PostForm.Get("account") != "u1" {
-				w.WriteHeader(400)
-				return
-			}
-			w.Write([]byte(`{"data":{"cookie":{"UID":"1","CID":"2","SEID":"3"}}}`))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	oldToken, oldStatus, oldLogin := member115TokenURL, member115StatusURL, member115LoginURL
-	member115TokenURL, member115StatusURL, member115LoginURL = srv.URL+"/token/", srv.URL+"/status/", srv.URL+"/login/"
-	t.Cleanup(func() { member115TokenURL, member115StatusURL, member115LoginURL = oldToken, oldStatus, oldLogin })
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
-
-	a := testApp(t)
-	a.member = testMemberCenter(t)
-	dave := registerMember(t, a, "dave")
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, dave, "/member/bind/115/qr") }, http.MethodPost, "/member/bind/115/qr", M{})
-	if w.Code != http.StatusOK {
-		t.Fatalf("start qr: %d %s", w.Code, w.Body.String())
-	}
-	var started struct {
-		Token string
-		Image string
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || started.Token == "" || !strings.HasPrefix(started.Image, "data:image/png;base64,") {
-		t.Fatalf("unexpected qr start: %s", w.Body.String())
-	}
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, dave, "/member/bind/115/qr/status") }, http.MethodPost, "/member/bind/115/qr/status", M{"Token": started.Token})
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"Bound":true`) {
-		t.Fatalf("poll qr: %d %s", w.Code, w.Body.String())
-	}
-	if _, err := os.Stat(a.member.cookie115Path("dave")); err != nil {
-		t.Fatalf("cookie not stored: %v", err)
-	}
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, dave, "/member/bind/115/qr/status") }, http.MethodPost, "/member/bind/115/qr/status", M{"Token": started.Token})
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("reused qr: %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestMemberGuangyaQRFlow(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/device/code":
-			w.Write([]byte(`{"device_code":"dc1","user_code":"ABCD","verification_uri":"https://account.guangyapan.com/device","expires_in":120,"interval":2}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/token":
-			w.Write([]byte(`{"access_token":"at-1","refresh_token":"rt-1"}`))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	oldDevice, oldToken := gyDeviceURL, gyTokenURL
-	gyDeviceURL, gyTokenURL = srv.URL+"/device/code", srv.URL+"/token"
-	t.Cleanup(func() { gyDeviceURL, gyTokenURL = oldDevice, oldToken })
-	stubMemberValidators(t, func(string) error { return nil }, func(map[string]string, string) error { return nil })
-
-	a := testApp(t)
-	a.member = testMemberCenter(t)
-	erin := registerMember(t, a, "erin")
-	w := callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, erin, "/member/bind/guangya/qr") }, http.MethodPost, "/member/bind/guangya/qr", M{})
-	if w.Code != http.StatusOK {
-		t.Fatalf("start gy qr: %d %s", w.Code, w.Body.String())
-	}
-	var started struct {
-		Token            string
-		AuthorizationUrl string
-		UserCode         string
-		Image            string
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || started.Token == "" || started.UserCode != "ABCD" || !strings.Contains(started.AuthorizationUrl, "user_code=ABCD") || !strings.HasPrefix(started.Image, "data:image/png;base64,") {
-		t.Fatalf("unexpected gy qr start: %s", w.Body.String())
-	}
-	w = callMember(t, func(w http.ResponseWriter, r *http.Request) { a.memberRoute(w, r, erin, "/member/bind/guangya/qr/status") }, http.MethodPost, "/member/bind/guangya/qr/status", M{"Token": started.Token})
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"Bound":true`) {
-		t.Fatalf("poll gy qr: %d %s", w.Code, w.Body.String())
-	}
-	raw, err := os.ReadFile(filepath.Join(a.member.gyDir, "users", "erin.json"))
-	if err != nil || !strings.Contains(string(raw), "at-1") {
-		t.Fatalf("gy credential not stored: %v %s", err, raw)
 	}
 }
 

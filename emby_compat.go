@@ -39,6 +39,12 @@ func (a *App) compatRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 	case l == "/system/restart":
 		a.compatSystemRestart(w, r, u)
 		return true
+	case l == "/user_usage_stats/submit_custom_query":
+		a.compatSubmitCustomQuery(w, r, u)
+		return true
+	case l == "/system/activitylog/entries":
+		a.compatActivityLog(w, r, u)
+		return true
 	case len(parts) == 2 && strings.EqualFold(parts[0], "items") && r.Method == http.MethodDelete:
 		if a.compatCollectionDeleteItem(w, r, u, parts[1]) {
 			return true
@@ -114,9 +120,6 @@ func (a *App) compatUserNew(w http.ResponseWriter, r *http.Request, u User) {
 	defer tx.Rollback()
 	_, e = tx.Exec("INSERT INTO users VALUES(?,?,?,?,?,?)", uid, b.Name, string(h), false, false, 2)
 	if e == nil {
-		_, e = tx.Exec("INSERT INTO member_profile(user_id,expire_at,disabled,qq,created) VALUES(?,?,?,?,?)", uid, int64(0), int64(0), "", time.Now().Unix())
-	}
-	if e == nil {
 		e = tx.Commit()
 	}
 	if e != nil {
@@ -153,8 +156,8 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 	}
 	if v, ok := raw["IsDisabled"]; ok {
 		if disabled, ok := v.(bool); ok {
-			if e := a.updateMemberProfile(uid, nil, &disabled, nil); e != nil {
-				fail(w, 500, "会员设置保存失败")
+			if e := a.setMemberDisabled(uid, disabled); e != nil {
+				fail(w, 500, "用户状态保存失败")
 				return
 			}
 			if disabled {

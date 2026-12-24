@@ -34,9 +34,9 @@ services:
       MEDIA_INFO_ROOT: /app/data
       FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
-      # 播放改写与会员系统（默认随本 compose 启用；PLAYBACK_REWRITE= 留空即关闭改写）。
+      # 播放改写与播放凭据（默认随本 compose 启用；PLAYBACK_REWRITE= 留空即关闭改写）。
       # p115 / gy 适配器与 woniu4k 共用网络命名空间（127.0.0.1:19410/19420），
-      # 会员桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
+      # 播放凭据授权桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
       PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
       PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
       STREAM_KEY_FILE: /app/playback/state/secret.key
@@ -49,7 +49,6 @@ services:
       MEMBER_COOKIE_DIR: /app/playback/shared/cookies
       MEMBER_GY_DIR: /app/playback/gy
       MEMBER_COOKIE_KEY_FILE: /app/playback/shared/cookie.key
-      MEMBER_REGISTER: ${MEMBER_REGISTER:-}
       # 可选：出站 Webhook（EmbyHub 等），例如 http://127.0.0.1:10307/api/v1/webhook?token=xxx
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}

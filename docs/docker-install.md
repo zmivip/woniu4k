@@ -71,7 +71,7 @@ git clone git@github.com:zmivip/woniu4k.git /opt/woniu4k
 cd /opt/woniu4k
 ```
 
-> 仓库为私有仓库，需有权限的 SSH Key 或 GitHub 凭据。若只做镜像部署，最少只需要部署目录中的 `compose.yaml` 与 `.env.example` 两个文件（可 `scp` 上传），但播放改写/会员功能所需的 `playback/` 目录仍需按下一步准备。
+> 仓库为私有仓库，需有权限的 SSH Key 或 GitHub 凭据。若只做镜像部署，最少只需要部署目录中的 `compose.yaml` 与 `.env.example` 两个文件（可 `scp` 上传），但播放改写/播放凭据所需的 `playback/` 目录仍需按下一步准备。
 
 ## 4. 准备 `playback/` 目录（必做）
 
@@ -86,7 +86,7 @@ mkdir -p playback/bin playback/state/gy/users \
 openssl rand -hex 16 > playback/state/secret.key
 cp playback/state/secret.key playback/shared/cookie.key
 
-# 光鸭适配器密钥（>=16 字节）与会员桥密钥（>=32 字节）
+# 光鸭适配器密钥（>=16 字节）与授权桥密钥（>=32 字节）
 openssl rand -hex 16 > playback/state/gy/secret.key
 openssl rand -hex 32 > playback/shared/auth.key
 
@@ -132,10 +132,9 @@ TZ=Asia/Shanghai
 # 可选：宿主机影视目录（默认用 media 数据卷）
 # MEDIA_PATH=/data/media
 
-# 播放改写与会员系统
+# 播放改写
 PLAYBACK_REWRITE=1
 PUBLIC_STREAM_BASE=http://服务器公网IP:8097
-MEMBER_REGISTER=1
 ```
 
 | 变量 | 说明 |
@@ -146,7 +145,6 @@ MEMBER_REGISTER=1
 | `MEDIA_PATH` | 媒体目录，默认 `media` 数据卷；设为宿主机路径即可（如 `MEDIA_PATH=/data/media`，compose 会挂载到容器 `/media`） |
 | `PLAYBACK_REWRITE` | `1` 启用 STRM 链接改写；留空关闭 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的 woniu4k 地址（`http://IP:8097` 或 `https://域名`），签名播放地址基于它生成 |
-| `MEMBER_REGISTER` | `1` 允许会员在 `/member` 自助注册（之后可在后台切换） |
 | `WEBHOOK_URL` | 可选：出站 Webhook 地址，如 `http://127.0.0.1:10307/api/v1/webhook?token=xxx`；留空关闭 |
 | `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 |
 | `IMAGE_TAG` | 固定镜像版本，如 `2026.12.24-180320`；默认 `latest` |
@@ -201,14 +199,13 @@ docker compose exec woniu4k sh -c \
 浏览器访问 `http://服务器IP:8097`：
 
 - 管理员：用户名 `admin`，密码为 `.env` 中的 `ADMIN_PASSWORD`
-- 会员中心：`http://服务器IP:8097/member`
 - 文件管理：`http://服务器IP:8097/files/`
 
 ## 8. 首次使用要点
 
-1. **建媒体库**：在后台「媒体库」添加目录（容器内 `/media/...`），扫描入库。会员可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
-2. **管理员不能播放**：播放只放行非管理员、未禁用、未过期且已绑定有效凭据的会员。请用会员账号登录主站或 `/member` 播放。
-3. **会员绑定**：会员在 `/member` 绑定 115 Cookie（含 `UID`/`CID`/`SEID`）或光鸭凭据，过期后重新绑定即可。
+1. **建媒体库**：在后台「媒体库」添加目录（容器内 `/media/...`），扫描入库。普通用户可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
+2. **管理员不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户。请用普通用户账号登录主站播放。
+3. **播放凭据**：115 Cookie（含 `UID`/`CID`/`SEID`）与光鸭凭据按适配器格式放在 `playback/` 目录，详见 [playback-member.md](playback-member.md)；旧会员中心 `/member` 已下线。
 4. **播放方式**：仅 302 直连媒体源，不做转码 / HLS，客户端或内置 Web 播放器请使用直接播放。
 5. **公网访问**：直接用 `IP:8097` 是明文 HTTP；如用域名，建议在前面加 HTTPS 反代，并把 `PUBLIC_STREAM_BASE` 设为 `https://你的域名`（反代需覆盖整个站点，至少 `/s`、`/gy/s` 与 Emby 接口）。
 
@@ -226,7 +223,7 @@ docker compose up -d
 
 ## 10. 备份、迁移与卸载
 
-- 数据卷：`woniu4k_app-data`（应用数据）、`woniu4k_app-backups`（备份）、`woniu4k_postgres-data`（数据库）、`woniu4k_media`（默认媒体卷）；以及部署目录下的 `playback/`（密钥与会员凭据）。
+- 数据卷：`woniu4k_app-data`（应用数据）、`woniu4k_app-backups`（备份）、`woniu4k_postgres-data`（数据库）、`woniu4k_media`（默认媒体卷）；以及部署目录下的 `playback/`（密钥与播放凭据）。
 - 停止服务（保留数据）：`docker compose down`。**不要**加 `-v`，否则会删除数据卷。
 - 迁移服务器：复制部署目录（含 `.env`、`playback/`）并导出数据卷，或使用后台的数据备份功能恢复。
 
@@ -238,8 +235,8 @@ docker compose up -d
 | 端口被占用 | 修改 `.env` 的 `HTTP_PORT`，或停掉占用 `8097` 的进程 |
 | `playback-p115` / `playback-gy` 反复重启 | 检查 `playback/bin/playback` 是否存在且可执行（`ls -l playback/bin/playback`），以及 `secret.key` 是否 ≥16 字节 |
 | 启动报密钥/目录错误 | 回到第 4 步补齐 `playback/state/secret.key`、`playback/shared/auth.key`、`playback/shared/cookie.key` 等文件，并确认没有把文件路径创建成目录 |
-| 会员看不到媒体库 | 库名必须以 `115-` 或 `光鸭-` 开头，且会员已绑定对应凭据、未过期/禁用 |
-| 管理员登录后无法播放 | 设计如此，请用会员账号播放 |
+| 普通用户看不到媒体库 | 库名必须以 `115-` 或 `光鸭-` 开头，且该用户已绑定对应凭据、未被禁用 |
+| 管理员登录后无法播放 | 设计如此，请用普通用户账号播放 |
 | 拉取 `postgres:17-bookworm` 失败 | 配置 Docker 镜像加速（第 2 节），或先 `docker pull postgres:17-bookworm` 重试 |
 | 需要查看日志 | `docker compose logs -f woniu4k`（或 `woniu4k-p115`、`woniu4k-gy`、`woniu4k-postgres`） |
 
@@ -247,5 +244,5 @@ docker compose up -d
 
 - [README](../README.md)：功能、架构与源码部署
 - [ENV_GUIDE.md](../ENV_GUIDE.md)：环境变量逐项说明
-- [playback-member.md](playback-member.md)：播放改写、适配器与会员系统
+- [playback-member.md](playback-member.md)：播放改写、适配器与播放凭据
 - [ops-console.md](ops-console.md)：运维控制台与后台接口

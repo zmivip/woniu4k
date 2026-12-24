@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -13,6 +14,7 @@ type activityEntry struct {
 	DeviceKey                                         string
 	UserID                                            string
 	PositionTicks, RunTimeTicks                       int64
+	HistoryID                                         int64 `json:"-"`
 	Progress                                          float64
 	Online                                            bool
 	Hidden                                            bool
@@ -166,19 +168,49 @@ func (a *App) logPlayback(r *http.Request, u User, x Item) {
 		}
 	}
 	now := time.Now()
-	a.activity.entries = append(a.activity.entries, &activityEntry{ID: id(), Category: "playback", ItemID: x.ID, Name: x.Name, State: "requested", UserID: u.ID, Username: u.Name, IP: ip, Device: device, DeviceKey: u.Device, Client: client, Started: now, Updated: now})
+	var historyID int64
+	if a.db != nil {
+		if e := a.db.QueryRow(`INSERT INTO playbackactivity(userid,username,itemid,itemname,playduration,datecreated,client,clientname,devicename,remoteendpoint,itemtype) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			u.ID, u.Name, x.ID, x.Name, int64(0), now.Format("2006-01-02 15:04:05"), client, client, deviceName, ip, x.Kind).Scan(&historyID); e != nil {
+			log.Printf("playback activity insert: %v", e)
+		}
+	}
+	a.activity.entries = append(a.activity.entries, &activityEntry{ID: id(), Category: "playback", ItemID: x.ID, Name: x.Name, State: "requested", UserID: u.ID, Username: u.Name, IP: ip, Device: device, DeviceKey: u.Device, Client: client, HistoryID: historyID, Started: now, Updated: now})
 	a.activity.mu.Unlock()
 	a.emitPlaybackStart(r, u, x, deviceName, client, ip)
 }
 
 func (a *App) updatePlaybackActivity(u User, item string, stopped bool) {
+	type historyUpdate struct {
+		id       int64
+		duration int64
+	}
+	var updates []historyUpdate
 	a.activity.mu.Lock()
-	defer a.activity.mu.Unlock()
 	for _, v := range a.activity.entries {
 		if v.Category == "playback" && v.Username == u.Name && v.DeviceKey == u.Device && v.ItemID == item && v.State == "requested" {
-			v.Updated = time.Now()
+			now := time.Now()
+			v.Updated = now
+			duration := v.PositionTicks / 10000000
+			if duration <= 0 {
+				duration = int64(now.Sub(v.Started).Seconds())
+			}
+			if duration < 0 {
+				duration = 0
+			}
+			if v.HistoryID > 0 {
+				updates = append(updates, historyUpdate{v.HistoryID, duration})
+			}
 			if stopped {
 				v.State = "complete"
+			}
+		}
+	}
+	a.activity.mu.Unlock()
+	if a.db != nil {
+		for _, up := range updates {
+			if _, e := a.db.Exec("UPDATE playbackactivity SET playduration=? WHERE id=?", up.duration, up.id); e != nil {
+				log.Printf("playback activity update: %v", e)
 			}
 		}
 	}

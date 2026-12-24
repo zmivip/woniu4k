@@ -9,7 +9,6 @@
 !internal/licensesdk/*.go
 !web/
 !web/index.html
-!web/member.html
 !web/strings/
 !web/strings/*.json
 !web/webplayer/

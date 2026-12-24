@@ -3,7 +3,7 @@
 #
 # 快速开始（完整步骤见 docs/docker-install.md）：
 #   1. cp .env.example .env && chmod 600 .env，填写 POSTGRES_PASSWORD / ADMIN_PASSWORD 等
-#   2. 启用播放改写/会员系统前，按 docs/playback-member.md 准备 ./playback/ 目录与密钥
+#   2. 启用播放改写/播放凭据前，按 docs/playback-member.md 准备 ./playback/ 目录与密钥
 #   3. 私有镜像需先登录：docker login ghcr.io -u zmivip
 #   4. docker compose pull && docker compose up -d
 #   5. 访问 http://服务器IP:8097，用户名 admin，密码为 .env 中的 ADMIN_PASSWORD（仅首次初始化生效）
@@ -32,9 +32,9 @@ services:
       MEDIA_INFO_ROOT: /app/data
       FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
-      # 播放改写与会员系统（PLAYBACK_REWRITE=1 启用改写；留空仅运行会员中心，不做链接改写）
+      # 播放改写与播放凭据（PLAYBACK_REWRITE=1 启用改写；留空关闭链接改写）
       # p115 / gy 适配器与 woniu4k 共用网络命名空间（127.0.0.1:19410/19420），
-      # 会员桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
+      # 播放凭据授权桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
       PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
       PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
       STREAM_KEY_FILE: /app/playback/state/secret.key
@@ -47,7 +47,6 @@ services:
       MEMBER_COOKIE_DIR: /app/playback/shared/cookies
       MEMBER_GY_DIR: /app/playback/gy
       MEMBER_COOKIE_KEY_FILE: /app/playback/shared/cookie.key
-      MEMBER_REGISTER: ${MEMBER_REGISTER:-}
       # 可选：出站 Webhook（EmbyHub 等），例如 http://127.0.0.1:10307/api/v1/webhook?token=xxx
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}

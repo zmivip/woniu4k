@@ -72,8 +72,8 @@ func TestAdminSystemStatus(t *testing.T) {
 	if counts["Items"].(float64) != 0 || counts["Users"].(float64) < 1 {
 		t.Fatalf("unexpected counts: %v", counts)
 	}
-	if m["Member"].(map[string]any)["Enabled"].(bool) {
-		t.Fatal("member center should be disabled in test app")
+	if _, ok := m["Member"]; ok {
+		t.Fatal("member center status should be removed")
 	}
 	if m["ScanPaused"].(bool) {
 		t.Fatal("scan should not be paused")
@@ -230,8 +230,14 @@ func TestAdminSiteSettings(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
-	if m["ServerName"] != "woniu4k" || m["RegisterOpen"] != true || m["MemberCenter"] != false {
+	if m["ServerName"] != "woniu4k" {
 		t.Fatalf("unexpected defaults: %v", m)
+	}
+	if _, ok := m["RegisterOpen"]; ok {
+		t.Fatalf("registration switch should be removed: %v", m)
+	}
+	if _, ok := m["MemberCenter"]; ok {
+		t.Fatalf("member center flag should be removed: %v", m)
 	}
 	if m["Version"] != "4.8.0.80" || m["DeviceLeaseSeconds"].(float64) != 180 {
 		t.Fatalf("unexpected meta: %v", m)
@@ -246,11 +252,11 @@ func TestAdminSiteSettings(t *testing.T) {
 			t.Fatalf("body %q status=%d", body, w.Code)
 		}
 	}
-	w, m = opsAdmin(t, a, "PUT", "/emby/admin/site", `{"ServerName":"我的影库","Notice":"今晚维护","RegisterOpen":false}`)
-	if w.Code != 200 || m["ServerName"] != "我的影库" || m["Notice"] != "今晚维护" || m["RegisterOpen"] != false {
+	w, m = opsAdmin(t, a, "PUT", "/emby/admin/site", `{"ServerName":"我的影库","Notice":"今晚维护"}`)
+	if w.Code != 200 || m["ServerName"] != "我的影库" || m["Notice"] != "今晚维护" {
 		t.Fatalf("save failed: status=%d body=%s", w.Code, w.Body.String())
 	}
-	if a.displayName() != "我的影库" || a.registrationOpen() {
+	if a.displayName() != "我的影库" {
 		t.Fatal("settings not applied")
 	}
 	if a.serverInfo()["Notice"] != "今晚维护" {
@@ -260,7 +266,7 @@ func TestAdminSiteSettings(t *testing.T) {
 	if w, _ = opsAdmin(t, a, "PUT", "/emby/admin/site", `{"Notice":""}`); w.Code != 200 {
 		t.Fatalf("clear notice status=%d", w.Code)
 	}
-	if _, m = opsAdmin(t, a, "GET", "/emby/admin/site", ""); m["ServerName"] != "我的影库" || m["Notice"] != "" || m["RegisterOpen"] != false {
+	if _, m = opsAdmin(t, a, "GET", "/emby/admin/site", ""); m["ServerName"] != "我的影库" || m["Notice"] != "" {
 		t.Fatalf("partial update broke fields: %v", m)
 	}
 	if w, _ = opsAdmin(t, a, "DELETE", "/emby/admin/site", ""); w.Code != 405 {

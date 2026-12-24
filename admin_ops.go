@@ -348,13 +348,6 @@ func (a *App) opsSystemStatus(r *http.Request) M {
 		a.db.QueryRow("SELECT count(*) FROM users").Scan(&users)
 		a.db.QueryRow("SELECT count(*) FROM libraries").Scan(&libs)
 	}
-	memberEnabled := a.member != nil
-	memberCached := 0
-	if a.member != nil {
-		a.member.statusMu.Lock()
-		memberCached = len(a.member.statusCache)
-		a.member.statusMu.Unlock()
-	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	uptime := time.Since(processStartedAt)
@@ -385,7 +378,6 @@ func (a *App) opsSystemStatus(r *http.Request) M {
 		},
 		"Counts":     M{"Items": items, "Users": users, "Libraries": libs},
 		"Playback":   a.playbackStatus(r.Context()),
-		"Member":     M{"Enabled": memberEnabled, "CachedStatuses": memberCached},
 		"Activity":   a.opsActivitySummary(),
 		"ScanPaused": a.scanPaused(),
 		"Site": M{
@@ -609,9 +601,6 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 		respond(w, M{
 			"ServerName":         a.displayName(),
 			"Notice":             a.siteNotice(),
-			"RegisterOpen":       a.registrationOpen(),
-			"MemberCenter":       a.member != nil,
-			"RegisterEnv":        !envOff("MEMBER_REGISTER"),
 			"PlaybackRewrite":    a.playFront != nil,
 			"PublicURL":          os.Getenv("PUBLIC_URL"),
 			"DeviceLeaseSeconds": 180,
@@ -622,9 +611,8 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodPut:
 		var b struct {
-			ServerName   *string
-			Notice       *string
-			RegisterOpen *bool
+			ServerName *string
+			Notice     *string
 		}
 		if !body(w, r, &b) {
 			return
@@ -663,23 +651,12 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if b.RegisterOpen != nil {
-			v := "0"
-			if *b.RegisterOpen {
-				v = "1"
-			}
-			if _, e = tx.Exec("INSERT INTO settings(k,v) VALUES('member_register_open',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", v); e != nil {
-				fail(w, 500, "保存失败")
-				return
-			}
-		}
 		if e = tx.Commit(); e != nil {
 			fail(w, 500, "保存失败")
 			return
 		}
 		respond(w, M{
 			"ok": true, "ServerName": a.displayName(), "Notice": a.siteNotice(),
-			"RegisterOpen": a.registrationOpen(),
 		})
 	default:
 		fail(w, 405, "GET or PUT required")

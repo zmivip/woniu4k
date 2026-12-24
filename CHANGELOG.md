@@ -1,5 +1,14 @@
 # 更新日志
 
+## 2026-12-24 — 移除旧会员中心，补齐 EmbyHub 统计接口
+
+- 删除旧会员中心：`/member`、`/portal`、`/member/*`、`/admin/members/*` 路由与 `web/member.html` 页面，移除自助注册、115/光鸭绑定与上游会员状态查询；`/admin/users` 不再返回 `Member` 字段，`/admin/site` 不再包含注册开关。
+- 保留播放适配器所需的凭据文件、授权桥与禁用状态（`member_profile.disabled`，可通过 `PUT /Users/{id}/Policy` 或后台用户权限设置），禁用后立即撤销令牌并阻止登录、播放与库可见性。
+- 新增持久化播放历史表 `playbackactivity`，播放开始写入、进度/结束时更新 `playduration`。
+- 实现 `POST /user_usage_stats/submit_custom_query`：将 EmbyHub 的 SQLite 风格只读 SQL 翻译为 PostgreSQL 查询并返回 `columns/results`。
+- 实现 `GET /System/ActivityLog/Entries`：支持 `StartIndex/Limit/MinDate/HasUserId`，返回 Emby 风格活动日志 DTO。
+- 更新 compose、`.env.example`、README、ENV_GUIDE 与部署文档，移除 `MEMBER_REGISTER`。
+
 ## 2026-12-22 — 运维控制台后台与文件管理主题
 
 - 后台管理界面重做为「运维控制台风」：深色石板底 + 青绿强调色、分组侧栏、52px 顶栏与 10px 扁平面板，并同步修复配色、导航布局、组件表格与移动端溢出问题。

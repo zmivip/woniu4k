@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-emby/internal/licensesdk"
+	"woniu4k/internal/licensesdk"
 	"golang.org/x/crypto/bcrypt"
 	"log"
 	"net"
@@ -366,7 +366,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	respond(w, M{"User": a.userDTO(u), "AccessToken": t, "ServerId": a.serverID, "SessionInfo": a.loginSession(r, u, d)})
 }
 func (a *App) serverInfo() M {
-	return M{"Id": a.serverID, "ServerName": a.displayName(), "Notice": a.siteNotice(), "Version": "4.8.0.80", "OperatingSystem": "Linux", "ProductName": "Go Emby STRM", "LocalAddress": os.Getenv("PUBLIC_URL"), "WanAddress": os.Getenv("PUBLIC_URL"), "LocalAddresses": []string{os.Getenv("PUBLIC_URL")}, "RemoteAddresses": []string{os.Getenv("PUBLIC_URL")}, "StartupWizardCompleted": true, "SupportsLibraryMonitor": false, "HasUpdateAvailable": false}
+	return M{"Id": a.serverID, "ServerName": a.displayName(), "Notice": a.siteNotice(), "Version": "4.8.0.80", "OperatingSystem": "Linux", "ProductName": "woniu4k STRM", "LocalAddress": os.Getenv("PUBLIC_URL"), "WanAddress": os.Getenv("PUBLIC_URL"), "LocalAddresses": []string{os.Getenv("PUBLIC_URL")}, "RemoteAddresses": []string{os.Getenv("PUBLIC_URL")}, "StartupWizardCompleted": true, "SupportsLibraryMonitor": false, "HasUpdateAvailable": false}
 }
 func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	if done := a.beginProxyDebug(&w, r); done != nil {
@@ -1673,7 +1673,7 @@ func main() {
 	}
 	srv := &http.Server{Addr: listen, Handler: licenseClient.Middleware(http.HandlerFunc(a.serve)), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
 	go func() {
-		log.Printf("Go Emby listening %s; redirect-only playback", listen)
+		log.Printf("woniu4k listening %s; redirect-only playback", listen)
 		if e := srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 			log.Fatal(e)
 		}

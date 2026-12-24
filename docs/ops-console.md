@@ -1,6 +1,6 @@
 # 运维控制台（OPS Console）后台与文件管理主题
 
-后台管理界面（`/` 登录后的 `body.admin-view`）自本版本起统一为「运维控制台风」：深色石板底 + 青绿强调色、等宽小号标签、52px 顶栏、216px 分组侧边栏、10px 圆角扁平面板。`/files/` 文件管理页（`file-ui`）使用同一套 `--ops-*` 令牌与明暗规则，并通过 `localStorage['go-emby-theme']` 与后台同步主题。
+后台管理界面（`/` 登录后的 `body.admin-view`）自本版本起统一为「运维控制台风」：深色石板底 + 青绿强调色、等宽小号标签、52px 顶栏、216px 分组侧边栏、10px 圆角扁平面板。`/files/` 文件管理页（`file-ui`）使用同一套 `--ops-*` 令牌与明暗规则，并通过 `localStorage['woniu4k-theme']` 与后台同步主题。
 
 ## 1. 界面结构
 
@@ -11,7 +11,7 @@
   - 任务：任务与日志（`9`）
   - 会员：用户（`1`）、站点与会员设置（`10`）、会员中心（`/member`）
   - 系统：媒体信息（`3`）、增强功能（`4`）、API 密钥（`5`）
-- **主题实现**：`tools/admin-ui/ops-console.css` 以 `body.admin-view.admin-view` 复合选择器注入到 `go-emby/web/index.html`，优先级整体高于旧 `fbz.css` 玻璃拟态规则；页面骨架与脚本由 `tools/admin-ui/ops_patch.py` 从 `ops_nav.js`、`ops_admin_section.js`、`ops_pages.js` 幂等注入。修改后需重新执行脚本并重建镜像（`index.html` 通过 Go `embed` 打进二进制）。
+- **主题实现**：`tools/admin-ui/ops-console.css` 以 `body.admin-view.admin-view` 复合选择器注入到 `woniu4k/web/index.html`，优先级整体高于旧 `fbz.css` 玻璃拟态规则；页面骨架与脚本由 `tools/admin-ui/ops_patch.py` 从 `ops_nav.js`、`ops_admin_section.js`、`ops_pages.js` 幂等注入。修改后需重新执行脚本并重建镜像（`index.html` 通过 Go `embed` 打进二进制）。
 
 ## 2. 新增后台接口（需管理员 Token）
 

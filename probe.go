@@ -53,9 +53,9 @@ func (a *App) extractMedia(ctx context.Context, x Item, t, ua string) (M, error)
 		base = "http://127.0.0.1:8097"
 	}
 	if ua == "" {
-		ua = "GoEmby-MediaInfo/1.0"
+		ua = "Woniu4k-MediaInfo/1.0"
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-rw_timeout", "20000000", "-user_agent", ua, "-probesize", "5000000", "-analyzeduration", "5000000", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-show_entries", "format=duration,format_name,size,bit_rate:stream=index,codec_name,codec_type,width,height,channels,channel_layout,sample_rate,bit_rate,avg_frame_rate,r_frame_rate,profile,level,display_aspect_ratio,field_order,bits_per_raw_sample,pix_fmt,color_transfer,color_primaries:stream_tags=language,title:stream_disposition=default,forced", "-of", "json", base+a.playURL(x, t)+"&GoEmbyProbe=true")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-rw_timeout", "20000000", "-user_agent", ua, "-probesize", "5000000", "-analyzeduration", "5000000", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-show_entries", "format=duration,format_name,size,bit_rate:stream=index,codec_name,codec_type,width,height,channels,channel_layout,sample_rate,bit_rate,avg_frame_rate,r_frame_rate,profile,level,display_aspect_ratio,field_order,bits_per_raw_sample,pix_fmt,color_transfer,color_primaries:stream_tags=language,title:stream_disposition=default,forced", "-of", "json", base+a.playURL(x, t)+"&Woniu4kProbe=true")
 	data, e := cmd.Output()
 	if e != nil {
 		return nil, probeFailure(ctx, e)
@@ -184,7 +184,7 @@ func (a *App) extractMedia(ctx context.Context, x Item, t, ua string) (M, error)
 	duration, _ := strconv.ParseFloat(b.Format.Duration, 64)
 	size, _ := strconv.ParseInt(b.Format.Size, 10, 64)
 	if size <= 0 {
-		size = remoteMediaSize(ctx, base+a.playURL(x, t)+"&GoEmbyProbe=true", ua)
+		size = remoteMediaSize(ctx, base+a.playURL(x, t)+"&Woniu4kProbe=true", ua)
 	}
 	if size > 0 {
 		m["Size"] = size

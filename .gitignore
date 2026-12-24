@@ -25,9 +25,9 @@ dist/
 *.log
 *.bak
 *.test
-go-emby
-go-emby-amd64
-go-emby-arm64
+woniu4k
+woniu4k-amd64
+woniu4k-arm64
 credentials*
 *private*
 

@@ -31,7 +31,7 @@ func (a *App) mediaLabel(x Item) string {
 // Delay work until after the player has received its redirect. Recheck the setting
 // when the timer fires, so disabling it also cancels pending automatic starts.
 func (a *App) scheduleNext(x Item, r *http.Request) {
-	if x.Kind != "Episode" || r.Method == http.MethodHead || strings.EqualFold(q(r, "GoEmbyProbe"), "true") || !a.probeSettings().PreloadNext {
+	if x.Kind != "Episode" || r.Method == http.MethodHead || strings.EqualFold(q(r, "Woniu4kProbe"), "true") || !a.probeSettings().PreloadNext {
 		return
 	}
 	a.probes.mu.Lock()

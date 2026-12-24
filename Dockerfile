@@ -20,23 +20,23 @@ COPY --from=frontend /web/files ./web/files
 ARG TARGETOS
 ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /out/go-emby .
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o /out/woniu4k .
 
 FROM scratch AS binary
-COPY --from=build /out/go-emby /go-emby
+COPY --from=build /out/woniu4k /woniu4k
 
 FROM postgres:17-bookworm AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/data /app/backups /media /run/secrets \
     && chown -R 65532:65532 /app /media
-LABEL org.opencontainers.image.title="go-emby" \
-      org.opencontainers.image.source="https://github.com/sd87671067/go-emby" \
-      org.opencontainers.image.description="Go STRM media server"
+LABEL org.opencontainers.image.title="woniu4k" \
+      org.opencontainers.image.source="https://github.com/zmivip/woniu4k" \
+      org.opencontainers.image.description="woniu4k media server"
 WORKDIR /app
-COPY --from=build /out/go-emby /app/go-emby
+COPY --from=build /out/woniu4k /app/woniu4k
 ENV LISTEN=:8097 MEDIA_INFO_ROOT=/app/data FILE_MANAGER_ROOT=/media
 USER 65532:65532
 EXPOSE 8097
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:8097/health || exit 1
-ENTRYPOINT ["/app/go-emby"]
+ENTRYPOINT ["/app/woniu4k"]

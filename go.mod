@@ -1,4 +1,4 @@
-module go-emby
+module woniu4k
 
 go 1.26
 

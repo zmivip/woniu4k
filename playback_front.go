@@ -19,11 +19,11 @@ import (
 	"time"
 )
 
-// playbackFront is the go-emby port of the wn4k-playback front binary
+// playbackFront is the woniu4k port of the wn4k-playback front binary
 // (front.go / gy_front.go / front_stream.go). It rewrites managed STRM sources
 // (115 shares carrying u=__ME__, Guangya 19120 URLs) into signed public URLs
 // and can exchange them for CDN 302 locations through the local p115/gy
-// adapters, so go-emby can act as both the Emby origin and the playback front.
+// adapters, so woniu4k can act as both the Emby origin and the playback front.
 //
 // Configuration (all optional; PLAYBACK_REWRITE=1 enables the feature):
 //
@@ -339,7 +339,7 @@ func (p *playbackFront) resolveStream(r *http.Request, signed string) (string, i
 
 // proxyPlaybackAdapter forwards signed playback requests (/s and /gy/s) to
 // the local p115/guangya adapters. It lets the public stream host point at
-// go-emby itself instead of a separate nginx location, and it never forwards
+// woniu4k itself instead of a separate nginx location, and it never forwards
 // Emby credentials or follows redirects. It returns false for other paths.
 func (a *App) proxyPlaybackAdapter(w http.ResponseWriter, r *http.Request) bool {
 	p := a.playFront
@@ -479,7 +479,7 @@ func (a *App) servePlaybackFront(w http.ResponseWriter, r *http.Request, u User,
 }
 
 // authorizeMember mirrors app/domains/member_portal/playback_bridge.py for the
-// p115/gy adapters: the member must be an existing non-admin go-emby user with
+// p115/gy adapters: the member must be an existing non-admin woniu4k user with
 // playback allowed, hold a binding record for the provider, and own a regular
 // (non-symlink) credential file.
 func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
@@ -653,7 +653,7 @@ func (p *playbackFront) memberAuthHandler(a *App) http.Handler {
 }
 
 // startMemberAuthBridge serves the adapter-facing authorize endpoint on a
-// loopback listener (MEMBER_AUTH_LISTEN). It never exposes other go-emby routes.
+// loopback listener (MEMBER_AUTH_LISTEN). It never exposes other woniu4k routes.
 func startMemberAuthBridge(a *App, p *playbackFront) *http.Server {
 	if p == nil || p.memberAuthListen == "" {
 		return nil

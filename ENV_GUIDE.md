@@ -1,32 +1,57 @@
-# Compose 配置
+# 环境变量与配置说明
 
-新安装仅需 `compose.yaml`，无需 `.env`。默认端口 8097、Bridge、Asia/Shanghai、root、GHCR latest；数据库和管理员密码分别随机生成并持久化。读取初始管理员密码：
+woniu4k 使用 `compose.source.yaml` 从源码构建并部署，在部署目录创建 `.env`（`chmod 600 .env`）即可配置。`.env` 含密码和密钥，请勿提交到 Git 仓库。
+
+首次部署最小配置：
 
 ```bash
-docker compose exec go-emby cat /app/data/initial-admin-password
+printf 'POSTGRES_PASSWORD=%s\nADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+chmod 600 .env
+docker compose -f compose.source.yaml up -d --build
 ```
 
-`.env` 为可选配置；已有 `.env` 继续生效，不能覆盖、清空或重新生成旧密码。bind mount 升级必须保留原 `APP_DATA_PATH`、`APP_BACKUP_PATH`、`POSTGRES_DATA_PATH` 和 `MEDIA_PATH`。若原 `.env` 未写路径，升级前补入原实际路径，否则新版默认 named volume 会指向其他存储。不要自动复制、搬迁或初始化替代数据库。详细核对步骤见 [README](README.md#已有用户升级)。
+## 基础配置
 
-| 变量 | 默认值或用途 |
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `HTTP_PORT` | Web 访问端口 | `8097` |
+| `TZ` | 时区 | `Asia/Shanghai` |
+| `PUID` / `PGID` | 容器运行 UID/GID | `0` / `0` |
+| `POSTGRES_PASSWORD` | PostgreSQL 密码（必填，会拼入数据库连接串，请使用字母数字） | 无 |
+| `ADMIN_PASSWORD` | 首次初始化时的管理员密码（12–72 字节，仅空用户库首次生效） | 无 |
+| `PUBLIC_URL` | 站点公网地址（可选） | 空 |
+| `BOOTSTRAP_API_KEY` | 初始 API Key（可选） | 空 |
+| `WONIU4K_INSTANCE_ID` | 实例标识（可选，保留兼容） | 空 |
+| `MEDIA_ROOTS` | 容器内允许访问的媒体根目录，多个用冒号分隔 | `/media` |
+| `MEDIA_PATH` | 宿主机媒体目录或卷（可改为 `/你的影视目录:/media:rw`） | `media` 卷 |
+| `APP_DATA_PATH` / `APP_BACKUP_PATH` | 应用数据与备份目录或卷 | `app-data` / `app-backups` 卷 |
+
+## 播放改写与会员系统
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `PLAYBACK_REWRITE` | 设为 `1` 启用 STRM 播放链接改写与签名地址；留空关闭 | 空 |
+| `PUBLIC_STREAM_BASE` | 客户端可访问的公网入口，签名播放地址基于它生成，如 `http://服务器IP:8097` | 空 |
+| `MEMBER_REGISTER` | 设为 `1` 允许会员在 `/member` 自助注册（之后可在后台切换） | 空 |
+
+以下变量由 `compose.source.yaml` 内部固定，一般无需修改：
+
+| 变量 | 说明 |
 | --- | --- |
-| `IMAGE_TAG` | `latest` |
-| `HTTP_PORT` | `8097` |
-| `TZ` | `Asia/Shanghai` |
-| `PUID` / `PGID` | `0` / `0`；降权需自行配置媒体访问权限 |
-| `POSTGRES_PASSWORD` | 新装留空随机生成；升级必须使用原数据库密码 |
-| `ADMIN_PASSWORD` | 新装留空随机生成；仅空用户库首次创建管理员时生效 |
-| `DATABASE_URL` | 默认连接 postgres:5432/emby，启动时对密码逐字节 URL 编码，兼容特殊字符与备份；可保留原自定义连接 |
-| `APP_DATA_PATH` / `APP_BACKUP_PATH` | 默认 `app-data` / `app-backups` 卷；接受原 bind 路径 |
-| `POSTGRES_DATA_PATH` | 默认 `postgres-data` 卷；接受原 bind 路径 |
-| `MEDIA_PATH` | 默认 `media` 卷；支持宿主机目录 rw 挂载 |
-| `MEDIA_ROOTS` | `/media`；多个容器内路径用冒号分隔，并保留对应挂载 |
-| `POSTGRES_HOST_PORT` | `5433`，仅绑定宿主机回环供旧 Host override 使用 |
-| `LICENSE_KEY` / `LICENSE_SERVER_URL` | 原授权配置继续使用；默认服务为 https://tl.macacaaca.top |
-| `GO_EMBY_INSTANCE_ID` | 原值保留；为空时使用持久化实例标识 |
-| `PUBLIC_URL` / `BOOTSTRAP_API_KEY` | 保留旧配置；默认空 |
-| `XIAOYA_USERNAME` / `XIAOYA_PASSWORD` | 旧凭据兼容；新 UI 密码优先，用户名固定 dav，留空保留 |
+| `DATABASE_URL` | PostgreSQL 连接串（默认 `postgres://emby:${POSTGRES_PASSWORD}@postgres:5432/emby`） |
+| `MEDIA_INFO_ROOT` / `FILE_MANAGER_ROOT` | 应用数据与文件管理根目录（`/app/data` / `/media`） |
+| `STREAM_KEY_FILE` | 播放签名密钥文件（`/app/playback/state/secret.key`） |
+| `GY_DIR` | 光鸭数据目录（`/app/playback/gy`） |
+| `P115_LOCAL_URL` / `GY_LOCAL_URL` | 适配器回环地址（`http://127.0.0.1:19410` / `:19420`） |
+| `MEMBER_AUTH_LISTEN` | 会员授权桥监听地址（`127.0.0.1:19409`） |
+| `MEMBER_AUTH_KEY_FILE` | 会员桥鉴权密钥（`/app/playback/shared/auth.key`） |
+| `MEMBER_PORTAL_DATA` / `MEMBER_COOKIE_DIR` / `MEMBER_GY_DIR` | 会员绑定记录、Cookie 与光鸭凭据目录 |
+| `MEMBER_COOKIE_KEY_FILE` | 会员 Cookie 加密密钥（`/app/playback/shared/cookie.key`） |
+| `XIAOYA_USERNAME` / `XIAOYA_PASSWORD` | 小雅兼容旧配置（可选） |
 
-授权服务 HTTPS 使用系统 CA 证书链及主机名校验，无需自定义 CA 文件、证书路径或授权证书挂载。原 override 中仅用于授权服务的自定义 CA 环境变量及挂载可移除；其他功能使用的证书、密钥和挂载继续保留。不需要 NanShare/Xiaoya URL 变量来解析播放源；本模板不会创建或修改任何第三方服务。
+## 说明
 
-无 `.env` 安装的数据库密码在独立 bootstrap 卷中，管理员密码在 app-data 中；两个密码不同、文件权限 600。备份时保留应用、数据库、bootstrap 和备份卷，媒体卷或外部媒体目录也需按原策略备份。显式配置密码时通过 `.env` 保护并执行 `chmod 600 .env`，含 `$`、`#` 或空格使用单引号。
+- 数据库名和用户名为 `emby`，仅用于 PostgreSQL 连接，属于内部命名，不影响对外接口。
+- 播放适配器二进制与密钥放在 `playback/` 目录（`playback/bin/playback`、`playback/state/secret.key`、`playback/shared/*.key` 等），该目录不入库，准备方式见 [docs/playback-member.md](docs/playback-member.md)。
+- 会员可见媒体库按名称前缀限制：`115-`（需绑定 115）、`光鸭-`（需绑定光鸭）；管理员不受限。
+- 播放仅做 302 直连，不做视频转码。

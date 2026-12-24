@@ -26,8 +26,8 @@ body.admin-view main{max-width:1180px!important;margin:0 auto!important;padding:
 s=s.replace('</head>','<style>\n'+css+'\n</style>\n</head>',1)
 
 helpers=r'''function themeIcon(){return document.documentElement.dataset.theme==='light'?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2 12h2M20 12h2M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>'}
-function toggleTheme(){const r=document.documentElement;r.dataset.theme=r.dataset.theme==='light'?'dark':'light';localStorage.setItem('go-emby-theme',r.dataset.theme);nav()}
-function initTheme(){const r=document.documentElement;r.dataset.theme=localStorage.getItem('go-emby-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}
+function toggleTheme(){const r=document.documentElement;r.dataset.theme=r.dataset.theme==='light'?'dark':'light';localStorage.setItem('woniu4k-theme',r.dataset.theme);nav()}
+function initTheme(){const r=document.documentElement;r.dataset.theme=localStorage.getItem('woniu4k-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}
 initTheme();'''
 s=s.replace("function run(fn){return async(...args)=>{try{await fn(...args)}catch(e){toast(e.message)}}}","function run(fn){return async(...args)=>{try{await fn(...args)}catch(e){toast(e.message)}}}\n"+helpers,1)
 
@@ -47,7 +47,7 @@ detail=r'''async function detail(i){const x=await api(`/emby/Users/${user.Id}/It
 s=re.sub(r'async function detail\(i\)\{.*?\}\n\nasync function stop',detail+'\n\nasync function stop',s,flags=re.S,count=1)
 
 # Give the static shell the final product name without touching any API logic.
-s=s.replace('<button class="logo" title="返回主页" onclick="token?browseRoot():login()">go-emby</button><span class="muted">私人影库</span>','<button class="logo" title="返回主页" onclick="token?browseRoot():login()">MACA</button>')
+s=s.replace('<button class="logo" title="返回主页" onclick="token?browseRoot():login()">woniu4k</button><span class="muted">私人影库</span>','<button class="logo" title="返回主页" onclick="token?browseRoot():login()">MACA</button>')
 
 # Verify actual template functions were replaced.
 for needle in ('v5-login-page','v5-home','v5-detail-dialog','function toggleTheme()','async function loadWall()'):

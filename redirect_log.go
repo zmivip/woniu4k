@@ -10,7 +10,7 @@ import (
 
 // Captures only existing responses: no network probes, database writes or body buffering on success.
 func (a *App) beginRedirectLog(w *http.ResponseWriter, r *http.Request) func() {
-	if !isVideoRequest(r.URL.Path) || strings.EqualFold(q(r, "GoEmbyProbe"), "true") {
+	if !isVideoRequest(r.URL.Path) || strings.EqualFold(q(r, "Woniu4kProbe"), "true") {
 		return nil
 	}
 	started := time.Now()

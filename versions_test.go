@@ -83,7 +83,7 @@ func TestPlaybackLogStableDeviceConcurrent(t *testing.T) {
 	if len(a.activity.entries) != 1 {
 		t.Fatal("duplicate playback log", len(a.activity.entries))
 	}
-	a.logPlayback(httptest.NewRequest("GET", "/Videos/other/stream?GoEmbyProbe=true", nil), u, Item{ID: "other"})
+	a.logPlayback(httptest.NewRequest("GET", "/Videos/other/stream?Woniu4kProbe=true", nil), u, Item{ID: "other"})
 	if len(a.activity.entries) != 1 {
 		t.Fatal("probe logged as playback")
 	}
@@ -94,7 +94,7 @@ func TestNanShareResolveOnce(t *testing.T) {
 			var requests atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
-				if r.Header.Get("X-Emby-Config-Id") != "goembystrm2026" {
+				if r.Header.Get("X-Emby-Config-Id") != "woniu4k2026" {
 					t.Error("missing resolver config")
 				}
 				w.Header().Set("Location", "https://cdn.invalid/film.mkv")

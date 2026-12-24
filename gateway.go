@@ -126,7 +126,7 @@ func (a *App) resolveNanShare(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	clone := r.Clone(r.Context())
-	clone.Header.Set("X-Emby-Config-Id", "goembystrm2026")
+	clone.Header.Set("X-Emby-Config-Id", "woniu4k2026")
 	proxy.ServeHTTP(w, clone)
 }
 

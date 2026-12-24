@@ -3,9 +3,9 @@ import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue'
 import {Folder,Film,Image,Music,FileText,Paperclip,Search,ArrowLeft,ChevronRight,Sun,Moon,Pencil,Check,X,Trash2,LoaderCircle,ArrowUp,ArrowDown,Home,RefreshCw,TriangleAlert,HardDrive,LogIn,FolderSearch} from 'lucide-vue-next'
 type Entry={name:string;path:string;isDir:boolean;size:number;modified:string}
 const entries=ref<Entry[]>([]),path=ref('/'),search=ref(''),appliedSearch=ref(''),scope=ref('current'),sort=ref('name'),order=ref('asc'),loading=ref(false),error=ref(''),edit=ref(''),editName=ref(''),saving=ref(false),deleting=ref(false),target=ref<Entry|null>(null),dialog=ref<HTMLDialogElement|null>(null),auth=ref(true)
-const dark=ref((localStorage.getItem('go-emby-theme')||localStorage.getItem('files-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))!=='light'),toast=ref({text:'',bad:false}),editInput=ref<HTMLInputElement[]>([])
+const dark=ref((localStorage.getItem('woniu4k-theme')||localStorage.getItem('files-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))!=='light'),toast=ref({text:'',bad:false}),editInput=ref<HTMLInputElement[]>([])
 let timer:ReturnType<typeof setTimeout>,toastTimer:ReturnType<typeof setTimeout>,controller:AbortController|undefined,sequence=0,lastFocus:HTMLElement|null=null
-watch(dark,v=>{document.documentElement.classList.toggle('dark',v);document.documentElement.dataset.theme=v?'dark':'light';localStorage.setItem('go-emby-theme',v?'dark':'light');localStorage.setItem('files-theme',v?'dark':'light')},{immediate:true})
+watch(dark,v=>{document.documentElement.classList.toggle('dark',v);document.documentElement.dataset.theme=v?'dark':'light';localStorage.setItem('woniu4k-theme',v?'dark':'light');localStorage.setItem('files-theme',v?'dark':'light')},{immediate:true})
 const crumbs=computed(()=>path.value.split('/').filter(Boolean).map((name,i,all)=>({name,path:'/'+all.slice(0,i+1).join('/')})))
 const folderCount=computed(()=>entries.value.filter(x=>x.isDir).length)
 const busy=computed(()=>saving.value||deleting.value)
@@ -44,7 +44,7 @@ onUnmounted(()=>{clearTimeout(timer);clearTimeout(toastTimer);controller?.abort(
 <header class="fbz-top">
  <div class="fbz-top-inner">
   <a href="/#admin" class="fbz-icon-btn" title="返回后台管理" aria-label="返回后台管理"><ArrowLeft/></a>
-  <div class="fbz-brand"><span class="fbz-brand-logo"><Folder/></span><div><h1>文件管理</h1><p>Go Emby · OPS Files</p></div></div>
+  <div class="fbz-brand"><span class="fbz-brand-logo"><Folder/></span><div><h1>文件管理</h1><p>woniu4k · OPS Files</p></div></div>
   <button class="fbz-icon-btn" :title="dark?'切换浅色主题':'切换深色主题'" :aria-label="dark?'切换浅色主题':'切换深色主题'" @click="dark=!dark"><Sun v-if="dark"/><Moon v-else/></button>
   <div v-if="auth" class="fbz-search">
    <Search/><input v-model="search" :disabled="busy" aria-label="搜索文件或文件夹" placeholder="搜索文件或文件夹…" type="search"/>

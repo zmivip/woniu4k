@@ -363,7 +363,7 @@ func TestPlaybackFrontMemberAuthorize(t *testing.T) {
 		t.Fatalf("unbound provider allowed: %d", w.Code)
 	}
 	if w := do("GET", "/Users", bearer); w.Code == 200 {
-		t.Fatal("bridge listener must not expose go-emby API routes")
+		t.Fatal("bridge listener must not expose woniu4k API routes")
 	}
 	if w := do("GET", "/healthz", ""); w.Code != 200 {
 		t.Fatalf("healthz failed: %d", w.Code)

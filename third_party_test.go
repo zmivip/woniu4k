@@ -60,7 +60,7 @@ func TestThirdPartyPlaybackPrefixAndAuthentication(t *testing.T) {
 		}
 		for _, token := range []string{"", "invalid", "viewer"} {
 			r := httptest.NewRequest("GET", "/auth/playback", nil)
-			r.Header.Set("X-Go-Emby-URI", prefix+"/Videos/i/stream.mp4?api_key="+token)
+			r.Header.Set("X-Woniu4k-URI", prefix+"/Videos/i/stream.mp4?api_key="+token)
 			w = httptest.NewRecorder()
 			a.serve(w, r)
 			want := 401

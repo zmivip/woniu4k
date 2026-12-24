@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>会员中心 · Go Emby</title>
+<title>会员中心 · woniu4k</title>
 <script>
-try{var t=localStorage.getItem('go-emby-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}
+try{var t=localStorage.getItem('woniu4k-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}
 </script>
 <style>
 :root{color-scheme:dark;--bg:#070b10;--panel:#0e1620;--panel-2:#121d29;--panel-3:#182737;--line:#1d2d3e;--line-soft:#141f2c;--head-bg:rgba(10,16,23,.94);--text:#e6eef6;--text-2:#8ba0b6;--text-3:#5c7288;--accent:#2dd4bf;--accent-soft:rgba(45,212,191,.13);--accent-ink:#04211d;--blue:#38bdf8;--good:#22c55e;--good-soft:rgba(34,197,94,.14);--warn:#f59e0b;--warn-soft:rgba(245,158,11,.14);--bad:#ef4444;--bad-soft:rgba(239,68,68,.13);--bad-ink:#f87171;--radius:10px;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -85,7 +85,7 @@ button:disabled{opacity:.55;cursor:default}
 <body>
 <header class="topbar">
  <div class="topbar-inner">
-  <a class="brand" href="/" title="返回影库"><span class="brand-mark">M</span><span class="brand-text"><strong>Go Emby</strong><small>Member Center</small></span></a>
+  <a class="brand" href="/" title="返回影库"><span class="brand-mark">M</span><span class="brand-text"><strong>woniu4k</strong><small>Member Center</small></span></a>
   <div class="topbar-actions">
    <button type="button" class="ghost" id="themeBtn" onclick="toggleTheme()" title="切换明暗模式" aria-label="切换明暗模式">切换主题</button>
    <a class="back-link" href="/">返回影库 →</a>
@@ -166,7 +166,7 @@ button:disabled{opacity:.55;cursor:default}
 
 <script>
 const $=s=>document.querySelector(s);
-const THEME_KEY='go-emby-theme';
+const THEME_KEY='woniu4k-theme';
 function applyTheme(t){const light=t==='light';document.documentElement.dataset.theme=light?'light':'dark';const b=$('#themeBtn');if(b)b.textContent=light?'深色模式':'浅色模式'}
 function toggleTheme(){const next=document.documentElement.dataset.theme==='light'?'dark':'light';try{localStorage.setItem(THEME_KEY,next)}catch(e){}applyTheme(next)}
 try{applyTheme(localStorage.getItem(THEME_KEY)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))}catch(e){applyTheme('dark')}

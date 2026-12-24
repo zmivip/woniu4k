@@ -78,7 +78,7 @@ func TestAdminSystemStatus(t *testing.T) {
 	if m["ScanPaused"].(bool) {
 		t.Fatal("scan should not be paused")
 	}
-	if m["Site"].(map[string]any)["ServerName"] != "go-emby" {
+	if m["Site"].(map[string]any)["ServerName"] != "woniu4k" {
 		t.Fatalf("unexpected site: %v", m["Site"])
 	}
 	activity := m["Activity"].(map[string]any)
@@ -230,7 +230,7 @@ func TestAdminSiteSettings(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
-	if m["ServerName"] != "go-emby" || m["RegisterOpen"] != true || m["MemberCenter"] != false {
+	if m["ServerName"] != "woniu4k" || m["RegisterOpen"] != true || m["MemberCenter"] != false {
 		t.Fatalf("unexpected defaults: %v", m)
 	}
 	if m["Version"] != "4.8.0.80" || m["DeviceLeaseSeconds"].(float64) != 180 {

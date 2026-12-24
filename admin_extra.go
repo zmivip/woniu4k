@@ -173,7 +173,7 @@ func (a *App) extraAdmin(w http.ResponseWriter, r *http.Request, p string) {
 
 // Used by the NanShare Caddy forward_auth before consulting any redirect cache.
 func (a *App) checkPlayback(w http.ResponseWriter, r *http.Request) {
-	original, e := url.ParseRequestURI(r.Header.Get("X-Go-Emby-URI"))
+	original, e := url.ParseRequestURI(r.Header.Get("X-Woniu4k-URI"))
 	if e != nil {
 		fail(w, 400, "missing original URI")
 		return

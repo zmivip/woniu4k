@@ -24,7 +24,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// memberCenter is the go-emby port of the wn4k-playback membership features:
+// memberCenter is the woniu4k port of the wn4k-playback membership features:
 // member accounts, expiry/disable policy, 115 cookie binding and Guangya token
 // binding. Credentials are stored in the exact formats consumed by the p115
 // and gy playback adapters, so the adapters keep working unchanged.

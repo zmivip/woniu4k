@@ -109,7 +109,7 @@ func (a *App) activitySnapshot(w http.ResponseWriter, r *http.Request) {
 	respond(w, M{"OnlinePlayback": len(online), "Entries": entries, "ProbeConcurrency": a.probeSettings().Concurrency, "ProbeRunning": running, "ProbeWaiting": waiting, "Retention": "最近1000条，服务重启清空"})
 }
 func (a *App) logPlayback(r *http.Request, u User, x Item) {
-	if u.API || strings.EqualFold(q(r, "GoEmbyProbe"), "true") {
+	if u.API || strings.EqualFold(q(r, "Woniu4kProbe"), "true") {
 		return
 	}
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)

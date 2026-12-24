@@ -7,12 +7,12 @@
 #      docker compose -f compose.source.yaml up -d --build
 # 3. 访问 http://服务器IP:8097，用户名 admin，密码为 .env 中的 ADMIN_PASSWORD（仅首次初始化时生效）。
 #
-# 项目名与数据卷独立于官方镜像的 compose.yaml，两者不会互相覆盖。
+# 项目名、容器名与数据卷均为 woniu4k。
 name: woniu4k
 services:
-  go-emby:
+  woniu4k:
     container_name: woniu4k
-    image: woniu4k-go-emby
+    image: woniu4k
     build:
       context: .
       dockerfile: Dockerfile
@@ -30,12 +30,12 @@ services:
       BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-}
       XIAOYA_USERNAME: ${XIAOYA_USERNAME:-dav}
       XIAOYA_PASSWORD: ${XIAOYA_PASSWORD:-}
-      GO_EMBY_INSTANCE_ID: ${GO_EMBY_INSTANCE_ID:-}
+      WONIU4K_INSTANCE_ID: ${WONIU4K_INSTANCE_ID:-}
       MEDIA_INFO_ROOT: /app/data
       FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
       # 播放改写与会员系统（默认随本 compose 启用；PLAYBACK_REWRITE= 留空即关闭改写）。
-      # p115 / gy 适配器与 go-emby 共用网络命名空间（127.0.0.1:19410/19420），
+      # p115 / gy 适配器与 woniu4k 共用网络命名空间（127.0.0.1:19410/19420），
       # 会员桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
       PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
       PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
@@ -66,15 +66,15 @@ services:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
   playback-p115:
-    image: woniu4k-go-emby
+    image: woniu4k
     container_name: woniu4k-p115
     pull_policy: never
     restart: unless-stopped
-    network_mode: "service:go-emby"
+    network_mode: "service:woniu4k"
     user: "0:0"
     entrypoint: ["/usr/local/bin/playback"]
     depends_on:
-      go-emby:
+      woniu4k:
         condition: service_started
     environment:
       TZ: ${TZ:-Asia/Shanghai}
@@ -92,15 +92,15 @@ services:
     stop_grace_period: 5s
     logging: *logging
   playback-gy:
-    image: woniu4k-go-emby
+    image: woniu4k
     container_name: woniu4k-gy
     pull_policy: never
     restart: unless-stopped
-    network_mode: "service:go-emby"
+    network_mode: "service:woniu4k"
     user: "0:0"
     entrypoint: ["/usr/local/bin/playback"]
     depends_on:
-      go-emby:
+      woniu4k:
         condition: service_started
     environment:
       TZ: ${TZ:-Asia/Shanghai}

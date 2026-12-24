@@ -58,7 +58,7 @@ func TestDetailDoesNotProbeAlternateVersions(t *testing.T) {
 
 func TestProbeRequestDoesNotChainNext(t *testing.T) {
 	a := testApp(t)
-	a.scheduleNext(Item{ID: "probe-episode", Kind: "Episode"}, httptest.NewRequest("GET", "/Videos/probe-episode/stream?GoEmbyProbe=true", nil))
+	a.scheduleNext(Item{ID: "probe-episode", Kind: "Episode"}, httptest.NewRequest("GET", "/Videos/probe-episode/stream?Woniu4kProbe=true", nil))
 	a.probes.mu.Lock()
 	defer a.probes.mu.Unlock()
 	if len(a.probes.next) != 0 {

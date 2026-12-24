@@ -8,25 +8,25 @@
 Emby 客户端
    │  请求 /s/<...> 或 /gy/s/<...>（带 HMAC 签名与 u=<member>）
    ▼
-go-emby（:8097）
+woniu4k（:8097）
    │  进程内代理（proxyPlaybackAdapter）
    ├── /s/    → 127.0.0.1:19410（playback-p115 sidecar，SERVICE_MODE=p115）
    └── /gy/s/ → 127.0.0.1:19420（playback-gy   sidecar，SERVICE_MODE=gy）
                        │  每次请求通过会员桥校验
                        ▼
-              127.0.0.1:19409 /internal/member/authorize（go-emby 内，仅回环，Bearer auth.key）
+              127.0.0.1:19409 /internal/member/authorize（woniu4k 内，仅回环，Bearer auth.key）
 ```
 
-- 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:go-emby"`），因此适配器与会员桥只监听 `127.0.0.1`，不额外暴露端口。
+- 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），因此适配器与会员桥只监听 `127.0.0.1`，不额外暴露端口。
 - `playback` 适配器二进制来自 `go-playback` 构建产物，由 `compose.source.yaml` 挂载到 sidecar 的 `/usr/local/bin/playback`。
-- 会员系统完全运行在 go-emby 进程内（PostgreSQL 表 `member_profile`），不依赖额外的 Python 容器或 SQLite。
+- 会员系统完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile`），不依赖额外的 Python 容器或 SQLite。
 
 ## 2. 目录与密钥
 
 部署目录（与 `compose.source.yaml` 同级）需要准备：
 
 ```bash
-cd /opt/go-emby
+cd /opt/woniu4k
 mkdir -p playback/bin playback/state/gy/users playback/shared/member/bindings playback/shared/cookies
 # 32 字节随机密钥：播放 URL 签名 + Cookie 加密（建议同值）
 openssl rand -hex 16 > playback/state/secret.key
@@ -62,7 +62,7 @@ install -m 0755 /path/to/go-playback/bin/playback playback/bin/playback
 ```bash
 # 启用播放改写（留空或 0 则关闭；关闭时适配器仍可运行但不改写 STRM 链接）
 PLAYBACK_REWRITE=1
-# 签名播放地址的公网入口（Emby 客户端能访问到的 go-emby 地址）
+# 签名播放地址的公网入口（Emby 客户端能访问到的 woniu4k 地址）
 PUBLIC_STREAM_BASE=http://154.23.160.58:8097
 # 首次部署时允许会员自助注册（之后可在后台“用户 → 注册设置”切换）
 MEMBER_REGISTER=1
@@ -74,7 +74,7 @@ MEMBER_REGISTER=1
 docker compose -f compose.source.yaml up -d --build
 ```
 
-`go-emby` 服务会构建新镜像；`playback-p115` 与 `playback-gy` 复用同一镜像标签（`pull_policy: never`）并覆盖入口为 `/usr/local/bin/playback`。
+`woniu4k` 服务会构建新镜像；`playback-p115` 与 `playback-gy` 复用同一镜像标签（`pull_policy: never`）并覆盖入口为 `/usr/local/bin/playback`。
 
 ### 环境变量一览
 
@@ -174,15 +174,15 @@ emby.example.com:8443 {
 ```bash
 # 1. 三个容器均在运行
 docker compose -f compose.source.yaml ps
-docker logs --tail 20 go-emby-playback-p115
-docker logs --tail 20 go-emby-playback-gy
+docker logs --tail 20 woniu4k-p115
+docker logs --tail 20 woniu4k-gy
 
-# 2. go-emby 健康与播放状态
+# 2. woniu4k 健康与播放状态
 curl -s http://127.0.0.1:8097/health
 # 期望 playback.P115.Healthy=true、playback.Guangya.Healthy=true（已配置时）
 
 # 3. 适配器探活
-docker compose -f compose.source.yaml exec go-emby sh -c \
+docker compose -f compose.source.yaml exec woniu4k sh -c \
   'wget -qO- http://127.0.0.1:19410/healthz; wget -qO- http://127.0.0.1:19420/healthz'
 
 # 4. 会员页面
@@ -196,7 +196,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
 ## 7. 安全与运维提示
 
 - `playback/` 目录含密钥与明文/密文凭据写入路径，务必 0700/0600 并排除在版本库之外（`.gitignore` 已忽略 `playback/` 与 `*.key`）。
-- 会员桥仅允许回环地址，缺失/密钥不足 32 字节时 go-emby 会拒绝启用。
+- 会员桥仅允许回环地址，缺失/密钥不足 32 字节时 woniu4k 会拒绝启用。
 - 115 Cookie 采用 `base64(nonce8 || XOR(sha256(cookieKey || nonce || counter_BE8)))` 加密存储；解绑/禁用不会保留旧文件。
 - 播放地址签名带 `u`（会员名）与有效期，适配器每次请求实时校验会员状态（到期/禁用即时生效，不依赖缓存）。
 - 会员可见库按 `115-`/`光鸭-` 库名前缀限制，属于展示面收敛；适配器与 `/s`、`/gy/s` 播放授权仍独立校验绑定与到期/禁用状态。

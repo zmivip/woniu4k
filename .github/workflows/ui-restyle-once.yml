@@ -24,13 +24,13 @@ jobs:
 
           path = Path('web/index.html')
           text = path.read_text()
-          marker = '/* go-emby unified ios-github theme v1 */'
+          marker = '/* woniu4k unified ios-github theme v1 */'
           if marker in text:
               print('Theme already present; nothing to do.')
               raise SystemExit(0)
 
           css = r'''
-/* go-emby unified ios-github theme v1 */
+/* woniu4k unified ios-github theme v1 */
 :root{
   color-scheme:dark;
   --ui-bg:#0d1117;

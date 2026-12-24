@@ -18,7 +18,10 @@ func (a *App) extraSchema() error {
  CREATE TABLE IF NOT EXISTS media_probe(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,source TEXT NOT NULL,data TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS media_probe_source_idx ON media_probe(source);
  CREATE TABLE IF NOT EXISTS media_display_names(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,name TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS covers(id TEXT PRIMARY KEY,mime TEXT NOT NULL,data BYTEA NOT NULL);`)
+ CREATE TABLE IF NOT EXISTS covers(id TEXT PRIMARY KEY,mime TEXT NOT NULL,data BYTEA NOT NULL);
+ CREATE TABLE IF NOT EXISTS user_folder_policy(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,enable_all BIGINT NOT NULL DEFAULT 0,folders TEXT NOT NULL DEFAULT '[]',updated BIGINT NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS collections(id TEXT PRIMARY KEY,name TEXT NOT NULL,created BIGINT NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS collection_items(collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,position BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(collection_id,item_id));`)
 	return e
 }
 func (a *App) canPlay(uid string) bool {

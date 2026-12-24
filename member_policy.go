@@ -31,7 +31,34 @@ var (
 // API keys keep unrestricted access. Regular members only see libraries whose
 // name starts with "115-" (when 115 is bound) or "光鸭-" (when Guangya is
 // bound); expired or disabled accounts see none.
-func (a *App) memberAllowedLibrarySet(u User) (map[string]bool, bool) {
+type userFolderPolicy struct {
+	EnableAll bool
+	Folders   map[string]bool
+}
+
+// userFolderPolicy reads the per-user library policy written by the
+// Emby-compatible POST /Users/{id}/Policy endpoint.
+func (a *App) userFolderPolicy(uid string) (userFolderPolicy, bool) {
+	var enableAll int64
+	var raw string
+	if e := a.db.QueryRow("SELECT enable_all,folders FROM user_folder_policy WHERE user_id=?", uid).Scan(&enableAll, &raw); e != nil {
+		return userFolderPolicy{}, false
+	}
+	p := userFolderPolicy{EnableAll: enableAll != 0, Folders: map[string]bool{}}
+	var list []string
+	if json.Unmarshal([]byte(raw), &list) == nil {
+		for _, id := range list {
+			if id != "" {
+				p.Folders[id] = true
+			}
+		}
+	}
+	return p, true
+}
+
+// baseMemberAllowedLibrarySet applies the built-in member library rules
+// (provider bindings and account state) without per-user folder overrides.
+func (a *App) baseMemberAllowedLibrarySet(u User) (map[string]bool, bool) {
 	allowed := map[string]bool{}
 	if u.API || u.Admin || u.First {
 		return nil, false
@@ -64,6 +91,33 @@ func (a *App) memberAllowedLibrarySet(u User) (map[string]bool, bool) {
 		}
 	}
 	return allowed, true
+}
+
+// memberAllowedLibrarySet adds the per-user folder policy (set through the
+// Emby-compatible /Users/{id}/Policy endpoint) on top of the built-in rules.
+// A folder policy can only narrow visibility, never widen it.
+func (a *App) memberAllowedLibrarySet(u User) (map[string]bool, bool) {
+	base, restricted := a.baseMemberAllowedLibrarySet(u)
+	if u.API || u.Admin || u.First {
+		return base, restricted
+	}
+	pol, hasPol := a.userFolderPolicy(u.ID)
+	if !hasPol || pol.EnableAll || len(pol.Folders) == 0 {
+		return base, restricted
+	}
+	out := map[string]bool{}
+	if !restricted {
+		for id := range pol.Folders {
+			out[id] = true
+		}
+		return out, true
+	}
+	for id := range base {
+		if pol.Folders[id] {
+			out[id] = true
+		}
+	}
+	return out, true
 }
 
 // memberSeeLibrary returns whether the given library id is visible to u.

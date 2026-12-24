@@ -62,12 +62,15 @@ const (
 	ua115            = "Mozilla/5.0 115Browser/35.6.0.3"
 )
 
-var memberNamePattern = regexp.MustCompile(`^[A-Za-z0-9_\p{Han}-]{2,24}$`)
+var memberNamePattern = regexp.MustCompile(`^[A-Za-z0-9_\p{Han}@.-]{2,24}$`)
 
 // validMemberName reports whether name is safe to use as a member key and as
 // part of the binding/credential file paths.
 func validMemberName(name string) bool {
-	return memberNamePattern.MatchString(name) && !strings.EqualFold(name, "default") && !strings.EqualFold(name, "__ME__")
+	if !memberNamePattern.MatchString(name) || strings.Contains(name, "..") || strings.HasPrefix(name, ".") {
+		return false
+	}
+	return !strings.EqualFold(name, "default") && !strings.EqualFold(name, "__ME__")
 }
 
 // Upstream endpoints are variables so tests can point them at local servers.
@@ -1225,7 +1228,7 @@ func (a *App) memberRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(b.Name)
 	if !validMemberName(name) {
-		fail(w, http.StatusBadRequest, "用户名需为 2–24 位字母、数字、中文、下划线或短横线")
+		fail(w, http.StatusBadRequest, "用户名需为 2–24 位字母、数字、中文、下划线、短横线、@ 或 .")
 		return
 	}
 	if len(b.Password) < 10 || len(b.Password) > 72 {

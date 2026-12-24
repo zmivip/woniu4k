@@ -23,7 +23,7 @@ func (a *App) userIdentity(w http.ResponseWriter, r *http.Request) {
 	var oldName string
 	_ = a.db.QueryRow("SELECT name FROM users WHERE id=?", b.ID).Scan(&oldName)
 	if b.Name != oldName && !validMemberName(b.Name) {
-		fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线或短横线")
+		fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线、短横线、@ 或 .")
 		return
 	}
 	tx, e := a.db.Begin()

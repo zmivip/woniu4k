@@ -264,12 +264,22 @@ func (a *App) userDTO(u User) M {
 	enabledFolders := []string{}
 	if !u.Admin && !u.First && !u.API {
 		disabled = a.memberProfile(u.ID).Disabled
-		enableAllFolders = false
-		if set, restricted := a.memberAllowedLibrarySet(u); restricted {
-			for id := range set {
-				enabledFolders = append(enabledFolders, id)
+		if pol, ok := a.userFolderPolicy(u.ID); ok {
+			enableAllFolders = pol.EnableAll
+			if !pol.EnableAll {
+				for id := range pol.Folders {
+					enabledFolders = append(enabledFolders, id)
+				}
+				sort.Strings(enabledFolders)
 			}
-			sort.Strings(enabledFolders)
+		} else {
+			enableAllFolders = false
+			if set, restricted := a.memberAllowedLibrarySet(u); restricted {
+				for id := range set {
+					enabledFolders = append(enabledFolders, id)
+				}
+				sort.Strings(enabledFolders)
+			}
 		}
 	}
 	return M{"Id": u.ID, "Name": u.Name, "ServerId": a.serverID, "HasPassword": true, "HasConfiguredPassword": true, "HasConfiguredEasyPassword": false,
@@ -563,6 +573,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "请先登录")
 		return
 	}
+	if a.compatRoute(w, r, u, p) {
+		return
+	}
 	if a.memberRoute(w, r, u, l) {
 		return
 	}
@@ -847,7 +860,7 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 		fail(w, 405, "POST required")
 		return
 	}
-	if u.API {
+	if !u.Admin && !u.API && uid != u.ID {
 		fail(w, 403, "无权限")
 		return
 	}
@@ -855,8 +868,18 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 	if !body(w, r, &b) {
 		return
 	}
-	if len(b.NewPw) < 10 || len(b.NewPw) > 72 {
-		fail(w, 400, "密码需要 10–72 字节")
+	minLen := 10
+	if uid != u.ID && (u.Admin || u.API) {
+		// Administrators and integration keys may assign shorter Emby-style
+		// passwords when provisioning accounts through /Users/New.
+		minLen = 1
+	}
+	if len(b.NewPw) < minLen || len(b.NewPw) > 72 {
+		if minLen < 10 {
+			fail(w, 400, "密码需要 1–72 字节")
+		} else {
+			fail(w, 400, "密码需要 10–72 字节")
+		}
 		return
 	}
 	if uid == u.ID && bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(b.CurrentPw)) != nil {
@@ -1080,8 +1103,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			return
 		}
 		b.Name = strings.TrimSpace(b.Name)
-		if !validMemberName(b.Name) {
-			fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线或短横线")
+		if len(b.Name) < 2 || len(b.Name) > 24 || !validMemberName(b.Name) {
+			fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线、短横线、@ 或 .")
 			return
 		}
 		h, e := bcrypt.GenerateFromPassword([]byte(b.Password), 12)
@@ -1322,6 +1345,9 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 }
 func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool) {
 	a.normalizeBrowseTypes(r, latest)
+	if a.compatCollectionsItems(w, r, u) {
+		return
+	}
 	where := "1=1"
 	resume := strings.HasSuffix(strings.ToLower(r.URL.Path), "/resume") || strings.Contains(strings.ToLower(q(r, "Filters")), "isresumable")
 	args := []any{}

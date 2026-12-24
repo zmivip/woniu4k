@@ -30,7 +30,7 @@
 
 ## 架构
 
-`compose.source.yaml` 会启动 4 个容器：
+`compose.yaml`（镜像部署）与 `compose.source.yaml`（源码构建）都会启动 4 个容器：
 
 | 容器 | 作用 |
 | --- | --- |
@@ -40,6 +40,16 @@
 | `woniu4k-gy` | 光鸭播放适配器，监听 `127.0.0.1:19420` |
 
 数据卷：`woniu4k_app-data`、`woniu4k_app-backups`、`woniu4k_postgres-data`、`woniu4k_media`（默认媒体卷）。`playback/` 目录以 bind mount 方式挂载密钥、凭据与适配器二进制。
+
+## Docker 部署（预构建镜像）
+
+```bash
+git clone git@github.com:zmivip/woniu4k.git && cd woniu4k
+cp .env.example .env && chmod 600 .env   # 填写 POSTGRES_PASSWORD / ADMIN_PASSWORD 等
+docker compose pull && docker compose up -d
+```
+
+`compose.yaml` 使用 `ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}`，服务器无需 Go / Node 环境；私有镜像需先 `docker login ghcr.io -u zmivip`。全新服务器从安装 Docker、准备 `playback/`、配置 `.env` 到启动验证的完整步骤见 [docs/docker-install.md](docs/docker-install.md)。
 
 ## 从源码部署
 

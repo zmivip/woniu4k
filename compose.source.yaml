@@ -53,7 +53,7 @@ services:
     volumes:
       - ${APP_DATA_PATH:-app-data}:/app/data
       - ${APP_BACKUP_PATH:-app-backups}:/app/backups
-      # 默认 media 数据卷；可改成 /你的影视目录:/media:rw
+      # 默认 media 数据卷；可改成宿主机目录，如 MEDIA_PATH=/data/media
       - ${MEDIA_PATH:-media}:/media:rw
       - ./playback/state/secret.key:/app/playback/state/secret.key:ro
       - ./playback/state/gy:/app/playback/gy

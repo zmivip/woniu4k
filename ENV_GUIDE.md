@@ -1,6 +1,6 @@
 # 环境变量与配置说明
 
-woniu4k 使用 `compose.source.yaml` 从源码构建并部署，在部署目录创建 `.env`（`chmod 600 .env`）即可配置。`.env` 含密码和密钥，请勿提交到 Git 仓库。
+woniu4k 通过 `compose.yaml`（拉取 GHCR 镜像）或 `compose.source.yaml`（源码构建）部署，两者都读取部署目录的 `.env`（`chmod 600 .env`）。`.env` 含密码和密钥，请勿提交到 Git 仓库。
 
 首次部署最小配置：
 

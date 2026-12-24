@@ -1,0 +1,249 @@
+# Docker 安装与部署指南
+
+本文说明如何在一台全新的 Linux 服务器上用 Docker 部署 woniu4k：从安装 Docker 引擎，到拉取 `ghcr.io/zmivip/woniu4k` 镜像、配置 `.env`、启动 4 个容器并完成首次使用。
+
+> 两种部署方式：
+> - **镜像部署（本文，推荐）**：使用 `compose.yaml`，直接拉取 GHCR 预构建镜像，服务器无需 Go / Node 环境。
+> - **源码部署**：使用 `compose.source.yaml`，本地 `docker compose -f compose.source.yaml up -d --build` 构建镜像，见 [README](../README.md#从源码部署)。
+>
+> 两者项目名、容器名、数据卷完全相同，可以共用数据目录；`compose.yaml` 通过 `IMAGE_TAG` 指定镜像版本（默认 `latest`）。
+
+## 1. 环境要求
+
+- Linux 服务器，架构 `amd64`（x86_64）或 `arm64`（aarch64）
+- Docker Engine 24+ 与 Docker Compose v2（`docker compose` 插件）
+- 内存 ≥ 1 GB（建议 2 GB；程序本体常驻约 100 MB，PostgreSQL 另计）
+- 磁盘：镜像约 1 GB（压缩后更小），另留媒体与备份空间
+- 放行端口：`8097/tcp`（可用 `HTTP_PORT` 修改）
+- 能访问 `ghcr.io`（拉取镜像）和 Docker Hub / 镜像源（拉取 `postgres:17-bookworm`）
+
+## 2. 安装 Docker
+
+### 方式 A：官方脚本（最简单）
+
+```bash
+curl -fsSL https://get.docker.com | sh
+# 国内网络可改用阿里云镜像源：
+# curl -fsSL https://get.docker.com | sh -s -- --mirror Aliyun
+sudo systemctl enable --now docker
+```
+
+### 方式 B：Ubuntu / Debian 手动安装（apt 官方源）
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+### 验证安装
+
+```bash
+docker --version
+docker compose version
+docker run --rm hello-world
+```
+
+> 如果拉取 Docker Hub 镜像很慢，可配置镜像加速（可选）：
+>
+> ```bash
+> sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+> {
+>   "registry-mirrors": ["https://docker.1ms.run"]
+> }
+> EOF
+> sudo systemctl restart docker
+> ```
+>
+> 镜像源可用性请以实际为准，可替换为其他可用加速地址。
+
+## 3. 获取部署文件
+
+```bash
+sudo mkdir -p /opt/woniu4k && sudo chown "$USER":"$USER" /opt/woniu4k
+git clone git@github.com:zmivip/woniu4k.git /opt/woniu4k
+cd /opt/woniu4k
+```
+
+> 仓库为私有仓库，需有权限的 SSH Key 或 GitHub 凭据。若只做镜像部署，最少只需要部署目录中的 `compose.yaml` 与 `.env.example` 两个文件（可 `scp` 上传），但播放改写/会员功能所需的 `playback/` 目录仍需按下一步准备。
+
+## 4. 准备 `playback/` 目录（必做）
+
+`compose.yaml` 固定挂载了 `./playback/` 下的密钥与适配器文件。如果这些文件不存在，Docker 会把不存在的挂载点自动创建成**目录**，导致适配器容器或主服务启动失败。因此启动前先初始化：
+
+```bash
+cd /opt/woniu4k
+mkdir -p playback/bin playback/state/gy/users \
+         playback/shared/member/bindings playback/shared/cookies
+
+# 32 字节随机密钥：播放 URL 签名 + 115 Cookie 加密（建议同值）
+openssl rand -hex 16 > playback/state/secret.key
+cp playback/state/secret.key playback/shared/cookie.key
+
+# 光鸭适配器密钥（>=16 字节）与会员桥密钥（>=32 字节）
+openssl rand -hex 16 > playback/state/gy/secret.key
+openssl rand -hex 32 > playback/shared/auth.key
+
+# 光鸭分享白名单（可先为空对象，后续补充）
+[ -f playback/state/gy/episodes.json ] || echo '{}' > playback/state/gy/episodes.json
+
+chmod 600 playback/state/secret.key playback/shared/cookie.key \
+          playback/state/gy/secret.key playback/shared/auth.key
+chmod 700 playback/shared/cookies playback/shared/member \
+          playback/shared/member/bindings playback/state/gy/users
+```
+
+适配器二进制 `playback/bin/playback`（来自 `go-playback` 的 Linux 构建产物，不在本仓库中）：
+
+```bash
+# 仅在使用播放改写 / 115 / 光鸭 适配器时需要
+install -m 0755 /path/to/go-playback/bin/playback playback/bin/playback
+```
+
+- **完整部署**（含 115 / 光鸭 播放改写）：必须放入 `playback/bin/playback`。
+- **仅主服务**（不做播放改写）：不启动两个适配器容器即可，先执行上面的目录与密钥初始化，然后第 7 步用 `docker compose up -d woniu4k postgres` 启动，`.env` 中 `PLAYBACK_REWRITE` 留空。
+
+> 密钥与凭据文件切勿提交到 Git，`playback/` 已在 `.gitignore` 中排除。目录与文件字节契约详见 [playback-member.md](playback-member.md)。
+
+## 5. 配置 `.env`
+
+```bash
+cp .env.example .env
+chmod 600 .env
+# 生成随机密码（填入 .env 的 POSTGRES_PASSWORD 与 ADMIN_PASSWORD）
+openssl rand -hex 24
+openssl rand -hex 24
+```
+
+编辑 `.env`，最少需要填：
+
+```bash
+POSTGRES_PASSWORD=字母数字随机串        # 必填，会拼进数据库连接串
+ADMIN_PASSWORD=至少12位的随机串         # 必填，首次初始化 admin 密码
+HTTP_PORT=8097
+TZ=Asia/Shanghai
+
+# 可选：宿主机影视目录（默认用 media 数据卷）
+# MEDIA_PATH=/data/media
+
+# 播放改写与会员系统
+PLAYBACK_REWRITE=1
+PUBLIC_STREAM_BASE=http://服务器公网IP:8097
+MEMBER_REGISTER=1
+```
+
+| 变量 | 说明 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | 数据库密码，必填，建议只用字母数字 |
+| `ADMIN_PASSWORD` | `admin` 账号初始密码（12–72 字节），**仅在空数据库首次启动时生效** |
+| `HTTP_PORT` | 对外端口，默认 `8097` |
+| `MEDIA_PATH` | 媒体目录，默认 `media` 数据卷；设为宿主机路径即可（如 `MEDIA_PATH=/data/media`，compose 会挂载到容器 `/media`） |
+| `PLAYBACK_REWRITE` | `1` 启用 STRM 链接改写；留空关闭 |
+| `PUBLIC_STREAM_BASE` | 客户端可访问的 woniu4k 地址（`http://IP:8097` 或 `https://域名`），签名播放地址基于它生成 |
+| `MEMBER_REGISTER` | `1` 允许会员在 `/member` 自助注册（之后可在后台切换） |
+| `IMAGE_TAG` | 固定镜像版本，如 `2026.12.24-180320`；默认 `latest` |
+
+完整变量说明见 [ENV_GUIDE.md](../ENV_GUIDE.md)。
+
+## 6. 登录 GHCR 并拉取镜像
+
+`ghcr.io/zmivip/woniu4k` 默认是**私有包**，拉取前需登录（若已在 GitHub 包设置里改为 Public 可跳过本节）：
+
+1. 用 `zmivip` 账号生成 PAT：GitHub → Settings → Developer settings → Personal access tokens
+   - Classic：勾选 `read:packages`
+   - 或 Fine-grained：Resource owner 选 `zmivip`，Permissions → `Packages` 设为 Read-only
+2. 在服务器登录并拉取：
+
+```bash
+echo '你的PAT' | docker login ghcr.io -u zmivip --password-stdin
+docker compose pull
+docker logout ghcr.io   # 可选；登出后本地已有镜像仍可运行，但再次 pull 需重新登录
+```
+
+也可以直接指定版本：
+
+```bash
+IMAGE_TAG=2026.12.24-180320 docker compose pull
+```
+
+## 7. 启动与验证
+
+```bash
+cd /opt/woniu4k
+docker compose up -d
+# 仅主服务 + 数据库（不启用播放改写）：
+# docker compose up -d woniu4k postgres
+```
+
+验证：
+
+```bash
+docker compose ps
+# 期望：woniu4k、woniu4k-postgres、woniu4k-p115、woniu4k-gy 均为 running / healthy
+
+curl -s http://127.0.0.1:8097/health
+# 期望：{"status":"ok"}，启用播放改写时附带 playback 状态
+
+# 适配器探活（完整部署时）
+docker compose exec woniu4k sh -c \
+  'wget -qO- http://127.0.0.1:19410/healthz; wget -qO- http://127.0.0.1:19420/healthz'
+# 期望：{"ok":true}
+```
+
+浏览器访问 `http://服务器IP:8097`：
+
+- 管理员：用户名 `admin`，密码为 `.env` 中的 `ADMIN_PASSWORD`
+- 会员中心：`http://服务器IP:8097/member`
+- 文件管理：`http://服务器IP:8097/files/`
+
+## 8. 首次使用要点
+
+1. **建媒体库**：在后台「媒体库」添加目录（容器内 `/media/...`），扫描入库。会员可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
+2. **管理员不能播放**：播放只放行非管理员、未禁用、未过期且已绑定有效凭据的会员。请用会员账号登录主站或 `/member` 播放。
+3. **会员绑定**：会员在 `/member` 绑定 115 Cookie（含 `UID`/`CID`/`SEID`）或光鸭凭据，过期后重新绑定即可。
+4. **播放方式**：仅 302 直连媒体源，不做转码 / HLS，客户端或内置 Web 播放器请使用直接播放。
+5. **公网访问**：直接用 `IP:8097` 是明文 HTTP；如用域名，建议在前面加 HTTPS 反代，并把 `PUBLIC_STREAM_BASE` 设为 `https://你的域名`（反代需覆盖整个站点，至少 `/s`、`/gy/s` 与 Emby 接口）。
+
+## 9. 升级与回滚
+
+```bash
+cd /opt/woniu4k
+docker compose pull
+docker compose up -d
+```
+
+- 默认跟踪 `latest`；生产环境建议在 `.env` 中固定 `IMAGE_TAG=<版本标签>`（GHCR 每次构建会生成 `YYYY.MM.DD-HHmmss` 与 `sha-<短提交>` 标签）。
+- 升级前可先在后台做一次数据备份，或备份 `woniu4k_postgres-data` 卷与 `playback/` 目录。
+- 回滚：把 `IMAGE_TAG` 改回旧标签，再 `docker compose up -d`。
+
+## 10. 备份、迁移与卸载
+
+- 数据卷：`woniu4k_app-data`（应用数据）、`woniu4k_app-backups`（备份）、`woniu4k_postgres-data`（数据库）、`woniu4k_media`（默认媒体卷）；以及部署目录下的 `playback/`（密钥与会员凭据）。
+- 停止服务（保留数据）：`docker compose down`。**不要**加 `-v`，否则会删除数据卷。
+- 迁移服务器：复制部署目录（含 `.env`、`playback/`）并导出数据卷，或使用后台的数据备份功能恢复。
+
+## 11. 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| `docker compose pull` 报 `denied` / `unauthorized` | 私有包未登录或 PAT 缺 `read:packages`；重新 `docker login ghcr.io -u zmivip` |
+| 端口被占用 | 修改 `.env` 的 `HTTP_PORT`，或停掉占用 `8097` 的进程 |
+| `playback-p115` / `playback-gy` 反复重启 | 检查 `playback/bin/playback` 是否存在且可执行（`ls -l playback/bin/playback`），以及 `secret.key` 是否 ≥16 字节 |
+| 启动报密钥/目录错误 | 回到第 4 步补齐 `playback/state/secret.key`、`playback/shared/auth.key`、`playback/shared/cookie.key` 等文件，并确认没有把文件路径创建成目录 |
+| 会员看不到媒体库 | 库名必须以 `115-` 或 `光鸭-` 开头，且会员已绑定对应凭据、未过期/禁用 |
+| 管理员登录后无法播放 | 设计如此，请用会员账号播放 |
+| 拉取 `postgres:17-bookworm` 失败 | 配置 Docker 镜像加速（第 2 节），或先 `docker pull postgres:17-bookworm` 重试 |
+| 需要查看日志 | `docker compose logs -f woniu4k`（或 `woniu4k-p115`、`woniu4k-gy`、`woniu4k-postgres`） |
+
+## 12. 相关文档
+
+- [README](../README.md)：功能、架构与源码部署
+- [ENV_GUIDE.md](../ENV_GUIDE.md)：环境变量逐项说明
+- [playback-member.md](playback-member.md)：播放改写、适配器与会员系统
+- [ops-console.md](ops-console.md)：运维控制台与后台接口

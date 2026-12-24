@@ -1,0 +1,138 @@
+# 使用 GHCR 预构建镜像部署 woniu4k（无需在服务器上构建源码）。
+# 镜像：ghcr.io/zmivip/woniu4k（默认 latest，可用 IMAGE_TAG 指定版本标签）
+#
+# 快速开始（完整步骤见 docs/docker-install.md）：
+#   1. cp .env.example .env && chmod 600 .env，填写 POSTGRES_PASSWORD / ADMIN_PASSWORD 等
+#   2. 启用播放改写/会员系统前，按 docs/playback-member.md 准备 ./playback/ 目录与密钥
+#   3. 私有镜像需先登录：docker login ghcr.io -u zmivip
+#   4. docker compose pull && docker compose up -d
+#   5. 访问 http://服务器IP:8097，用户名 admin，密码为 .env 中的 ADMIN_PASSWORD（仅首次初始化生效）
+#
+# 项目名、容器名与数据卷均为 woniu4k，与 compose.source.yaml 一致，可共用数据卷。
+name: woniu4k
+services:
+  woniu4k:
+    container_name: woniu4k
+    image: ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}
+    user: "${PUID:-0}:${PGID:-0}"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["${HTTP_PORT:-8097}:8097"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DATABASE_URL: postgres://emby:${POSTGRES_PASSWORD:?请在 .env 设置 POSTGRES_PASSWORD}@postgres:5432/emby?sslmode=disable
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 设置 ADMIN_PASSWORD，至少 12 个字符}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-}
+      XIAOYA_USERNAME: ${XIAOYA_USERNAME:-dav}
+      XIAOYA_PASSWORD: ${XIAOYA_PASSWORD:-}
+      WONIU4K_INSTANCE_ID: ${WONIU4K_INSTANCE_ID:-}
+      MEDIA_INFO_ROOT: /app/data
+      FILE_MANAGER_ROOT: /media
+      MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
+      # 播放改写与会员系统（PLAYBACK_REWRITE=1 启用改写；留空仅运行会员中心，不做链接改写）
+      # p115 / gy 适配器与 woniu4k 共用网络命名空间（127.0.0.1:19410/19420），
+      # 会员桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
+      PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
+      PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
+      STREAM_KEY_FILE: /app/playback/state/secret.key
+      GY_DIR: /app/playback/gy
+      P115_LOCAL_URL: http://127.0.0.1:19410
+      GY_LOCAL_URL: http://127.0.0.1:19420
+      MEMBER_AUTH_LISTEN: 127.0.0.1:19409
+      MEMBER_AUTH_KEY_FILE: /app/playback/shared/auth.key
+      MEMBER_PORTAL_DATA: /app/playback/shared/member
+      MEMBER_COOKIE_DIR: /app/playback/shared/cookies
+      MEMBER_GY_DIR: /app/playback/gy
+      MEMBER_COOKIE_KEY_FILE: /app/playback/shared/cookie.key
+      MEMBER_REGISTER: ${MEMBER_REGISTER:-}
+    volumes:
+      - ${APP_DATA_PATH:-app-data}:/app/data
+      - ${APP_BACKUP_PATH:-app-backups}:/app/backups
+      # 默认 media 数据卷；可改成宿主机目录，如 MEDIA_PATH=/data/media
+      - ${MEDIA_PATH:-media}:/media:rw
+      - ./playback/state/secret.key:/app/playback/state/secret.key:ro
+      - ./playback/state/gy:/app/playback/gy
+      - ./playback/shared:/app/playback/shared
+    stop_grace_period: 45s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, FOWNER]
+    logging: &logging
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  playback-p115:
+    image: ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}
+    container_name: woniu4k-p115
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: "service:woniu4k"
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/playback"]
+    depends_on:
+      woniu4k:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVICE_MODE: p115
+      LISTEN_ADDR: 127.0.0.1:19410
+      KEY_FILE: /state/secret.key
+      COOKIE_DIR: /shared/cookies
+      COOKIE_KEY_FILE: /shared/cookie.key
+      MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
+      MEMBER_AUTH_KEY_FILE: /shared/auth.key
+    volumes:
+      - ./playback/bin/playback:/usr/local/bin/playback:ro
+      - ./playback/state/secret.key:/state/secret.key:ro
+      - ./playback/shared:/shared:ro
+    stop_grace_period: 5s
+    logging: *logging
+  playback-gy:
+    image: ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}
+    container_name: woniu4k-gy
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: "service:woniu4k"
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/playback"]
+    depends_on:
+      woniu4k:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SERVICE_MODE: gy
+      LISTEN_ADDR: 127.0.0.1:19420
+      KEY_FILE: /state/gy/secret.key
+      GY_DIR: /state/gy
+      MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
+      MEMBER_AUTH_KEY_FILE: /shared/auth.key
+    volumes:
+      - ./playback/bin/playback:/usr/local/bin/playback:ro
+      - ./playback/state/gy:/state/gy
+      - ./playback/shared:/shared:ro
+    stop_grace_period: 5s
+    logging: *logging
+  postgres:
+    image: postgres:17-bookworm
+    container_name: woniu4k-postgres
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      POSTGRES_DB: emby
+      POSTGRES_USER: emby
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 设置 POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U emby -d emby"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+volumes:
+  app-data:
+  app-backups:
+  postgres-data:
+  media:

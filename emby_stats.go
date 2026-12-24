@@ -406,13 +406,20 @@ scanGroup:
 	if len(missing) == 0 {
 		return toks
 	}
-	insert := make([]sqlToken, 0, len(missing)*4)
+	insert := make([]sqlToken, 0, len(missing)*3)
 	for _, name := range missing {
 		insert = append(insert, sqlToken{'P', ","}, sqlToken{'W', " "}, sqlToken{'I', name})
 	}
-	out := make([]sqlToken, 0, len(toks)+len(insert))
-	out = append(out, toks[:endIdx]...)
+	prefixEnd := endIdx
+	for prefixEnd > groupIdx+1 && toks[prefixEnd-1].kind == 'W' {
+		prefixEnd--
+	}
+	out := make([]sqlToken, 0, len(toks)+len(insert)+1)
+	out = append(out, toks[:prefixEnd]...)
 	out = append(out, insert...)
+	if endIdx < len(toks) {
+		out = append(out, sqlToken{'W', " "})
+	}
 	out = append(out, toks[endIdx:]...)
 	return out
 }

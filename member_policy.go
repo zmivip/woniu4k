@@ -85,7 +85,7 @@ func (a *App) baseMemberAllowedLibrarySet(u User) (map[string]bool, bool) {
 // A folder policy can only narrow visibility, never widen it.
 func (a *App) memberAllowedLibrarySet(u User) (map[string]bool, bool) {
 	base, restricted := a.baseMemberAllowedLibrarySet(u)
-	if u.API || u.Admin || u.First {
+	if u.API || u.Admin || u.First || a.db == nil {
 		return base, restricted
 	}
 	pol, hasPol := a.userFolderPolicy(u.ID)

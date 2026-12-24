@@ -530,6 +530,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
+	if l == "/member" || l == "/portal" || strings.HasPrefix(l, "/member/") {
+		fail(w, 404, "Resource not found")
+		return
+	}
 	if l == "/auth/playback" {
 		a.checkPlayback(w, r)
 		return

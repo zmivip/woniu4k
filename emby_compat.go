@@ -39,20 +39,20 @@ func (a *App) compatRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 	case l == "/system/restart":
 		a.compatSystemRestart(w, r, u)
 		return true
-	case len(parts) == 3 && strings.EqualFold(parts[0], "items") && r.Method == http.MethodDelete:
+	case len(parts) == 2 && strings.EqualFold(parts[0], "items") && r.Method == http.MethodDelete:
 		if a.compatCollectionDeleteItem(w, r, u, parts[1]) {
 			return true
 		}
-	case len(parts) == 4 && strings.EqualFold(parts[0], "items") && strings.EqualFold(parts[2], "ancestors"):
+	case len(parts) == 3 && strings.EqualFold(parts[0], "items") && strings.EqualFold(parts[2], "ancestors"):
 		a.compatItemAncestors(w, r, u, parts[1])
 		return true
-	case len(parts) == 4 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "policy"):
+	case len(parts) == 3 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "policy"):
 		a.compatUserPolicy(w, r, u, parts[1])
 		return true
-	case len(parts) >= 4 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "images") && strings.EqualFold(parts[3], "primary"):
+	case len(parts) == 4 && strings.EqualFold(parts[0], "users") && strings.EqualFold(parts[2], "images") && strings.EqualFold(parts[3], "primary"):
 		a.compatUserAvatar(w, r, u, parts[1])
 		return true
-	case len(parts) == 3 && strings.EqualFold(parts[0], "users") && r.Method == http.MethodDelete:
+	case len(parts) == 2 && strings.EqualFold(parts[0], "users") && r.Method == http.MethodDelete:
 		a.compatUserDelete(w, r, u, parts[1])
 		return true
 	case l == "/collections":
@@ -461,6 +461,13 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 		for _, p := range list {
 			a.dropSession(p.uid, id, p.item)
 		}
+		a.activity.mu.Lock()
+		for _, v := range a.activity.entries {
+			if v.DeviceKey == id {
+				v.Hidden = true
+			}
+		}
+		a.activity.mu.Unlock()
 		a.db.Exec("DELETE FROM plays WHERE device=?", id)
 		a.db.Exec("DELETE FROM tokens WHERE device=?", id)
 		w.WriteHeader(http.StatusNoContent)

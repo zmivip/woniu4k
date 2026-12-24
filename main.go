@@ -1081,7 +1081,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			_, e = tx.Exec("INSERT INTO user_playback(user_id,allowed) VALUES(?,?)", uid, *b.AllowPlayback)
 		}
 		if e == nil && b.Disabled != nil && *b.Disabled {
-			_, e = tx.Exec("INSERT INTO member_profile(user_id,created) VALUES(?,?)", uid, time.Now().Unix())
+			_, e = tx.Exec("INSERT INTO member_profile(user_id,created,disabled) VALUES(?,?,1)", uid, time.Now().Unix())
 		}
 		if e == nil {
 			e = tx.Commit()

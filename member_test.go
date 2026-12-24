@@ -313,3 +313,30 @@ func TestStreamMediaSourceIdResolvesVersion(t *testing.T) {
 		t.Fatalf("unknown MediaSourceId should fall back: %+v", got)
 	}
 }
+
+func TestAdminCreateUserDisabledState(t *testing.T) {
+	a := testApp(t)
+	call := func(body M) *httptest.ResponseRecorder {
+		return callMember(t, func(w http.ResponseWriter, r *http.Request) { a.admin(w, r, User{Admin: true}, "/admin/users") }, http.MethodPost, "/admin/users", body)
+	}
+	if w := call(M{"Name": "disablednew", "Password": "secret12345", "MaxDevices": 2, "Disabled": true}); w.Code != http.StatusOK {
+		t.Fatalf("create disabled user: %d %s", w.Code, w.Body.String())
+	}
+	u := memberUser(t, a, "disablednew")
+	if reason := a.memberBlocked(u); reason != "账号已被禁用" {
+		t.Fatalf("created disabled user not blocked: %q", reason)
+	}
+	if dto := a.userDTO(u); dto["Disabled"] != true || dto["Policy"].(M)["IsDisabled"] != true {
+		t.Fatalf("created disabled dto=%v", dto)
+	}
+	if w := call(M{"Name": "activenew", "Password": "secret12345", "MaxDevices": 2}); w.Code != http.StatusOK {
+		t.Fatalf("create active user: %d %s", w.Code, w.Body.String())
+	}
+	active := memberUser(t, a, "activenew")
+	if reason := a.memberBlocked(active); reason != "" {
+		t.Fatalf("active user blocked: %q", reason)
+	}
+	if dto := a.userDTO(active); dto["Disabled"] != false {
+		t.Fatalf("active dto=%v", dto)
+	}
+}

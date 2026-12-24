@@ -212,12 +212,19 @@ func TestMemberLibraryVisibilityPolicy(t *testing.T) {
 	if w := memberReq(a, tok, "GET", "/Users/"+alice.ID+"/Views", nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("disabled token still authorized: %d %s", w.Code, w.Body.String())
 	}
-	if policy := a.userDTO(alice)["Policy"].(M); policy["EnableAllFolders"] != false || len(policy["EnabledFolders"].([]string)) != 0 || policy["EnableMediaPlayback"] != false {
+	dto := a.userDTO(alice)
+	if policy := dto["Policy"].(M); policy["EnableAllFolders"] != false || len(policy["EnabledFolders"].([]string)) != 0 || policy["EnableMediaPlayback"] != false {
 		t.Fatalf("disabled policy=%v", policy)
+	}
+	if dto["Disabled"] != true {
+		t.Fatalf("disabled user dto=%v", dto)
 	}
 	// Restored members see their bound providers again.
 	if err := a.setMemberDisabled(alice.ID, false); err != nil {
 		t.Fatal(err)
+	}
+	if dto := a.userDTO(alice); dto["Disabled"] != false {
+		t.Fatalf("restored user dto=%v", dto)
 	}
 	if set, _ := a.memberAllowedLibrarySet(alice); !reflect.DeepEqual(set, wantSet) {
 		t.Fatalf("restored allowed=%v", set)

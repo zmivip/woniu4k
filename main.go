@@ -295,7 +295,7 @@ func (a *App) userDTO(u User) M {
 		"Configuration": M{"OrderedViews": a.orderedViewsFor(u), "DisplayMissingEpisodes": false, "PlayDefaultAudioTrack": true, "SubtitleMode": "Smart",
 			"LatestItemsExcludes": []string{}, "MyMediaExcludes": []string{}, "HidePlayedInLatest": false, "HidePlayedInMoreLikeThis": false, "HidePlayedInSuggestions": false,
 			"RememberAudioSelections": false, "RememberSubtitleSelections": false, "EnableNextEpisodeAutoPlay": true, "ResumeRewindSeconds": 0, "IntroSkipMode": "ShowButton", "EnableLocalPassword": false},
-		"FirstAdmin": u.First, "MaxDevices": u.Max}
+		"FirstAdmin": u.First, "MaxDevices": u.Max, "Disabled": disabled}
 }
 
 // Some clients join an /emby base URL with an already prefixed API path.

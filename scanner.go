@@ -113,6 +113,10 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 		scanErr = e
 		return
 	}
+	// Track newly added items after the initial scan so webhook consumers can
+	// be notified (first scan of a library is not flooded).
+	trackAdded := len(previous) > 0
+	added := []string{}
 	current := fileSnapshot{}
 	roots := a.libraryPaths(lib, root)
 	for _, p := range roots {
@@ -329,6 +333,11 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 			}
 		}
 		localInfo(path, &x)
+		if trackAdded && len(added) < 200 {
+			if _, existed := previous[path]; !existed {
+				added = append(added, x.ID)
+			}
+		}
 		return save(x)
 	})
 	if scanErr != nil {
@@ -346,6 +355,9 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 	scanErr = a.commitSnapshot(lib, current, allowEmpty, scopes)
 	if scanErr == nil {
 		scanErr = a.cleanupMedia()
+	}
+	if scanErr == nil && len(added) > 0 {
+		a.emitLibraryChanged(lib, libraryName, added)
 	}
 
 }

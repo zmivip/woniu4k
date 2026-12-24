@@ -50,6 +50,9 @@ services:
       MEMBER_GY_DIR: /app/playback/gy
       MEMBER_COOKIE_KEY_FILE: /app/playback/shared/cookie.key
       MEMBER_REGISTER: ${MEMBER_REGISTER:-}
+      # 可选：出站 Webhook（EmbyHub 等），例如 http://127.0.0.1:10307/api/v1/webhook?token=xxx
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
     volumes:
       - ${APP_DATA_PATH:-app-data}:/app/data
       - ${APP_BACKUP_PATH:-app-backups}:/app/backups

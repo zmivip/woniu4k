@@ -647,8 +647,22 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/sessions" {
-		respond(w, []any{})
+		respond(w, a.sessionsFor(u))
 		return
+	}
+	if strings.HasPrefix(l, "/sessions/") && !strings.HasPrefix(l, "/sessions/playing") {
+		s := strings.Split(l, "/")
+		if len(s) >= 3 && s[2] != "" {
+			sid := s[2]
+			if len(s) == 5 && s[3] == "playing" && s[4] == "stop" {
+				a.sessionStop(w, r, u, sid)
+				return
+			}
+			if len(s) == 4 && s[3] == "command" {
+				a.sessionCommand(w, r, u, sid)
+				return
+			}
+		}
 	}
 	if strings.HasPrefix(l, "/sessions/playing") {
 		if u.API {
@@ -706,6 +720,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				a.playbackProgress(u, b.ItemId, int64(*b.PositionTicks), int64(b.RunTimeTicks))
 			}
 			a.updatePlaybackActivity(u, b.ItemId, stopped)
+			if stopped {
+				a.emitPlaybackStop(r, u, x)
+			}
 			if b.PositionTicks != nil {
 				a.db.Exec("INSERT INTO userdata(user_id,item,position) VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET position=excluded.position", u.ID, b.ItemId, max(int64(*b.PositionTicks), 0))
 			}
@@ -1207,7 +1224,7 @@ func (a *App) libraries() []M {
 		var t, c int64
 		var d float64
 		rows.Scan(&i, &n, &p, &k, &s, &t, &er, &c, &d)
-		out = append(out, M{"Id": i, "ItemId": i, "Name": n, "Path": p, "Locations": []string{p}, "CollectionType": k, "Status": s, "Scanned": t, "Error": er, "Count": c, "Duration": d})
+		out = append(out, M{"Id": i, "ItemId": i, "Guid": i, "Name": n, "Path": p, "Locations": []string{p}, "CollectionType": k, "Status": s, "Scanned": t, "Error": er, "Count": c, "Duration": d})
 	}
 	rows.Close()
 	for _, lib := range out {
@@ -1218,7 +1235,7 @@ func (a *App) libraries() []M {
 func (a *App) libraryDTOs() []M {
 	out := []M{}
 	for _, v := range a.libraries() {
-		out = append(out, M{"Id": v["Id"], "Name": v["Name"], "Type": "CollectionFolder", "IsFolder": true, "CollectionType": v["CollectionType"], "SortName": v["Name"], "ForcedSortName": v["Name"], "ExternalUrls": []M{}, "ProviderIds": M{}, "RemoteTrailers": []M{}, "Taglines": []string{}, "LockedFields": []string{}, "LockData": false, "CanDelete": false, "CanDownload": false, "PresentationUniqueKey": v["Id"], "ServerId": a.serverID, "ImageTags": a.libraryImageTags(v["Id"].(string)), "ParentId": "root", "LocationType": "Virtual", "ChildCount": v["Count"], "RecursiveItemCount": v["Count"], "PrimaryImageAspectRatio": 2.0 / 3, "BackdropImageTags": []string{}, "UserData": M{"Played": false, "IsFavorite": false, "PlaybackPositionTicks": 0}, "DisplayPreferencesId": v["Id"]})
+		out = append(out, M{"Id": v["Id"], "Guid": v["Id"], "Name": v["Name"], "Type": "CollectionFolder", "IsFolder": true, "CollectionType": v["CollectionType"], "SortName": v["Name"], "ForcedSortName": v["Name"], "ExternalUrls": []M{}, "ProviderIds": M{}, "RemoteTrailers": []M{}, "Taglines": []string{}, "LockedFields": []string{}, "LockData": false, "CanDelete": false, "CanDownload": false, "PresentationUniqueKey": v["Id"], "ServerId": a.serverID, "ImageTags": a.libraryImageTags(v["Id"].(string)), "ParentId": "root", "LocationType": "Virtual", "ChildCount": v["Count"], "RecursiveItemCount": v["Count"], "PrimaryImageAspectRatio": 2.0 / 3, "BackdropImageTags": []string{}, "UserData": M{"Played": false, "IsFavorite": false, "PlaybackPositionTicks": 0}, "DisplayPreferencesId": v["Id"]})
 	}
 	return out
 }

@@ -98,6 +98,8 @@ MEMBER_REGISTER=1
 | `PLAYBACK_REWRITE` | 启用播放链接改写 | 空（关闭） |
 | `PUBLIC_STREAM_BASE` | 签名播放地址的公网入口 | 空 |
 | `MEMBER_REGISTER` | 允许会员自助注册 | 空（关闭） |
+| `WEBHOOK_URL` | 出站 Webhook 地址（EmbyHub 等），留空关闭 | 空 |
+| `WEBHOOK_TOKEN` | 出站 Webhook 的 `X-Webhook-Token` 请求头（可选） | 空 |
 
 完整说明见 [ENV_GUIDE.md](ENV_GUIDE.md)、[docs/playback-member.md](docs/playback-member.md)、[docs/ops-console.md](docs/ops-console.md)。
 

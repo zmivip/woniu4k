@@ -33,6 +33,8 @@ docker compose -f compose.source.yaml up -d --build
 | `PLAYBACK_REWRITE` | 设为 `1` 启用 STRM 播放链接改写与签名地址；留空关闭 | 空 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的公网入口，签名播放地址基于它生成，如 `http://服务器IP:8097` | 空 |
 | `MEMBER_REGISTER` | 设为 `1` 允许会员在 `/member` 自助注册（之后可在后台切换） | 空 |
+| `WEBHOOK_URL` | 可选：出站 Webhook 地址，如 `http://127.0.0.1:10307/api/v1/webhook?token=xxx`；留空关闭 | 空 |
+| `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 | 空 |
 
 以下变量由 `compose.source.yaml` 内部固定，一般无需修改：
 

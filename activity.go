@@ -126,6 +126,7 @@ func (a *App) logPlayback(r *http.Request, u User, x Item) {
 		}
 	}
 	device := u.Device
+	deviceName := u.Device
 	client := r.UserAgent()
 	auth := r.Header.Get("X-Emby-Authorization")
 	if auth == "" {
@@ -138,6 +139,9 @@ func (a *App) logPlayback(r *http.Request, u User, x Item) {
 		}
 		v = strings.Trim(v, "\"")
 		if k == "Device" {
+			if v != "" {
+				deviceName = v
+			}
 			device = v + " (" + u.Device + ")"
 		}
 		if k == "Emby Client" || k == "Client" {
@@ -164,6 +168,7 @@ func (a *App) logPlayback(r *http.Request, u User, x Item) {
 	now := time.Now()
 	a.activity.entries = append(a.activity.entries, &activityEntry{ID: id(), Category: "playback", ItemID: x.ID, Name: x.Name, State: "requested", UserID: u.ID, Username: u.Name, IP: ip, Device: device, DeviceKey: u.Device, Client: client, Started: now, Updated: now})
 	a.activity.mu.Unlock()
+	a.emitPlaybackStart(r, u, x, deviceName, client, ip)
 }
 
 func (a *App) updatePlaybackActivity(u User, item string, stopped bool) {

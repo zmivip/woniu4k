@@ -147,6 +147,8 @@ MEMBER_REGISTER=1
 | `PLAYBACK_REWRITE` | `1` 启用 STRM 链接改写；留空关闭 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的 woniu4k 地址（`http://IP:8097` 或 `https://域名`），签名播放地址基于它生成 |
 | `MEMBER_REGISTER` | `1` 允许会员在 `/member` 自助注册（之后可在后台切换） |
+| `WEBHOOK_URL` | 可选：出站 Webhook 地址，如 `http://127.0.0.1:10307/api/v1/webhook?token=xxx`；留空关闭 |
+| `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 |
 | `IMAGE_TAG` | 固定镜像版本，如 `2026.12.24-180320`；默认 `latest` |
 
 完整变量说明见 [ENV_GUIDE.md](../ENV_GUIDE.md)。

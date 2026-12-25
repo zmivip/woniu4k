@@ -73,7 +73,7 @@ docker compose build && docker compose up -d
 
 ## 绑定域名（HTTPS 反向代理）
 
-如需用域名替代 `http://服务器IP:端口`，推荐用 [Caddy](https://caddyserver.com/) 做反向代理并自动申请 Let's Encrypt 证书。以 `example.com` 为例，使用三个子域名分别暴露用户端、管理端和 Emby 兼容接口（各服务使用绝对路径，子域名比单域名多路径更稳妥）：
+如需用域名替代 `http://服务器IP:端口`，推荐用 [Caddy](https://caddyserver.com/) 或已安装的宝塔面板（Nginx）做反向代理并自动申请 Let's Encrypt 证书（二选一，见下文 2 / 2.1）。以 `example.com` 为例，使用三个子域名分别暴露用户端、管理端和 Emby 兼容接口（各服务使用绝对路径，子域名比单域名多路径更稳妥）：
 
 | 域名 | 反向代理到 | 用途 |
 | --- | --- | --- |
@@ -142,6 +142,51 @@ sudo systemctl reload caddy
 Caddy 会自动监听 `443` 并通过 `80` 端口完成 HTTP-01 验证、自动续期证书；需在云安全组 / 防火墙放行 `80` 和 `443`（以及通过域名直接访问 10307 / 10308 / 8097 时对应端口）。
 
 > **443 端口已被其他服务占用时**：可让 Caddy 改听 `:8443`（例如 `user.example.com:8443 { reverse_proxy 127.0.0.1:10308 }`，`http://` 块改为 `redir https://{host}:8443{uri} permanent`），80 端口仍用于 ACME 与跳转。此时浏览器、客户端及第 3 步中的所有 URL 都要带 `:8443`（如 `https://user.example.com:8443`）。更推荐将占用 443 的服务迁走，使用标准 443 端口。
+
+### 2.1 使用宝塔面板（BT-Panel）配置反向代理
+
+如果服务器已安装宝塔面板（自带 Nginx），可不用 Caddy，直接在宝塔里为域名建站并反向代理到本机端口。**两种方式二选一，不要同时为同一域名配置 Caddy 和宝塔反向代理，也不要同时占用 80 / 443。**
+
+> 若服务器此前已启用 Caddy（例如 80 / 8443 由 Caddy 监听），改用宝塔前先执行 `systemctl stop caddy && systemctl disable caddy` 并确认端口已释放；若 443 被其它服务占用，可在宝塔站点域名中显式指定端口（如 `user.example.com:8443`），此时 DNS 解析不变，但访问 URL 需同步带 `:8443`。
+
+三个子域名分别按以下步骤操作：
+
+1. **DNS 解析**：按上文添加 A 记录，等待生效。
+2. **添加站点**：宝塔面板 → 网站 → 添加站点，域名填写 `user.example.com`，PHP 版本选择「纯静态」，根目录使用默认或新建空目录。
+3. **申请 SSL**：站点设置 → SSL → Let's Encrypt，勾选域名申请证书，并开启「强制 HTTPS」。
+4. **添加反向代理**：站点设置 → 反向代理 → 添加反向代理，目标 URL 按用途填写：
+
+| 域名 | 目标 URL | 说明 |
+| --- | --- | --- |
+| `user.example.com` | `http://127.0.0.1:10308` | 用户端 |
+| `admin.example.com` | `http://127.0.0.1:10307` | 管理后台 |
+| `emby.example.com` | `http://127.0.0.1:8097` | Emby 兼容 API / 302 播放 |
+
+- 发送域名填 `$host`，缓存选择「关闭」。
+- `emby.example.com` 需支持 WebSocket（Emby 客户端使用 `/embywebsocket`）：在反向代理配置或站点「配置文件」中确认包含以下设置（宝塔反向代理默认通常已开启 WebSocket 支持，可在代理设置中勾选或手动编辑）：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8097;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_buffering off;
+}
+```
+
+5. **放行端口**：在宝塔「安全」页面与云服务商安全组放行 `80`、`443`（或自定义端口），否则证书申请或访问会失败。
+6. **更新应用公网地址**：与下一节「3. 更新应用里的公网地址」相同，把域名替换为宝塔站点绑定的域名；如使用非标准端口需在 URL 中带上端口。
+
+宝塔注意事项：
+
+- 宝塔面板自身的访问端口（默认 `8888` 或随机安全入口端口）只用于面板管理，不是网站端口；建议限制面板来源 IP 或关闭公网面板入口。
+- 申请 Let's Encrypt 证书时，若域名开启了 Cloudflare 等 CDN 代理，请先改为「仅 DNS」或使用 DNS 验证方式。
+- 同一个域名不要在 Caddy 与宝塔 Nginx 中重复配置反向代理，避免端口冲突或证书续期失败。
 
 ### 3. 更新应用里的公网地址
 

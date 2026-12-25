@@ -48,6 +48,12 @@ RUN rm -f /workspace/app/bootstrap/routes.pyc \
     grep -q 'notify_bot_hooks.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     echo "member portal overlay verified"
 
+# 管理端「机器人助手」页：已保存的敏感字段（TG Bot Token 等）脱敏回填，避免保存/刷新后显示为空像未保存
+COPY overlay/tools/patch_bot_template.py /tmp/patch_bot_template.py
+RUN python3 /tmp/patch_bot_template.py && rm -f /tmp/patch_bot_template.py && \
+    grep -q '已设置，留空保持不变' /workspace/templates/bot.html && \
+    echo "bot.html sensitive-field patch verified"
+
 # WN4K 品牌：管理员后台（10307）与邀请注册页；用户社区门户（request*.html）保持原样
 RUN cd /workspace/templates && \
     ADMIN_TEMPLATES="about.html audit.html bot.html calendar.html clients.html content.html dedupe.html details.html gaps.html history.html index.html insight.html layout.html login.html messages.html notify_admin.html plugins.html points.html register.html report.html requests_admin.html risk.html settings.html tasks.html temp_account.html users.html" && \

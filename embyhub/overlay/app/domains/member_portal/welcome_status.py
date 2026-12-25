@@ -163,6 +163,85 @@ def _wrap_cmd_start(original):
     return cmd_start
 
 
+def _tg_api(disp, method, data):
+    try:
+        disp._tg_api_provider()(method, data)
+    except Exception:
+        pass
+
+
+def _handle_back_menu(cq):
+    """Rebuild the greeting card when the 「🔙 返回菜单」 callback is pressed."""
+    from app.bot.user_bot import user_bot_callback_dispatcher_service as disp
+
+    cq = cq or {}
+    message = cq.get("message") or {}
+    chat_id = (message.get("chat") or {}).get("id")
+    msg_id = message.get("message_id")
+    from_user = cq.get("from") or {}
+    tg_user_id = from_user.get("id")
+    cq_id = cq.get("id")
+    if chat_id is None or msg_id is None or tg_user_id is None:
+        return None
+    tg_user_id = str(tg_user_id)
+    tg_name = from_user.get("first_name") or "用户"
+
+    try:
+        rate_check = disp._rate_check_provider()
+        if not rate_check(tg_user_id, cooldown=1):
+            _tg_api(disp, "answerCallbackQuery", {"callback_query_id": cq_id})
+            return None
+        restriction = disp._check_user_restrictions_provider()(tg_user_id)
+        if isinstance(restriction, dict) and not restriction.get("passed"):
+            _tg_api(
+                disp,
+                "answerCallbackQuery",
+                {"callback_query_id": cq_id, "text": "请先关注频道/加入群聊", "show_alert": True},
+            )
+            try:
+                disp._send_provider()(chat_id, disp._format_restriction_message_provider()(restriction))
+            except Exception:
+                pass
+            return None
+    except Exception as exc:
+        logger.warning("[welcome] 返回菜单前置校验失败，继续处理: %s", exc)
+
+    _tg_api(disp, "answerCallbackQuery", {"callback_query_id": cq_id})
+    try:
+        disp._user_state_provider().pop(tg_user_id, None)
+    except Exception:
+        pass
+
+    binding = None
+    try:
+        binding = disp._get_binding_provider()(tg_user_id)
+    except Exception as exc:
+        logger.warning("[welcome] 读取绑定信息失败: %s", exc)
+
+    try:
+        text = _build_welcome(tg_user_id, tg_name, binding)
+    except Exception as exc:
+        logger.warning("[welcome] 构建欢迎状态卡失败，回退简单文案: %s", exc)
+        name = _escape(binding.get("emby_username") if binding else tg_name)
+        text = f"👋 欢迎回来，<b>{name}</b>！"
+
+    markup = None
+    try:
+        markup = disp._main_menu_keyboard_provider()(binding)
+    except Exception as exc:
+        logger.warning("[welcome] 构建主菜单失败: %s", exc)
+
+    try:
+        edit = disp._edit_provider()
+        if markup is None:
+            edit(chat_id, msg_id, text)
+        else:
+            edit(chat_id, msg_id, text, reply_markup=markup)
+    except Exception as exc:
+        logger.warning("[welcome] 编辑返回菜单消息失败: %s", exc)
+    return None
+
+
 def install_bot_hooks() -> None:
     """Wrap the user-bot ``/start`` handler without touching upstream pyc."""
     global _hooks_installed
@@ -171,6 +250,7 @@ def install_bot_hooks() -> None:
             return
         try:
             from app.bot.user_bot import user_bot_basic_commands_service as basic
+            from app.bot.user_bot import user_bot_callback_dispatcher_service as callback_disp
             import app.bot.user_bot.user_bot_service  # noqa: F401  (wires dependency providers)
         except Exception as exc:
             logger.warning("[welcome] 用户机器人模块不可用，跳过 /start 状态卡钩子: %s", exc)
@@ -181,6 +261,25 @@ def install_bot_hooks() -> None:
             wrapped = _wrap_cmd_start(original)
             wrapped.__wn4k_welcome__ = True
             basic.cmd_start = wrapped
+
+        original_cb = callback_disp.handle_callback
+        if not getattr(original_cb, "__wn4k_welcome__", False):
+
+            def handle_callback(cq, _original=original_cb):
+                try:
+                    data = str((cq or {}).get("data") or "")
+                except Exception:
+                    data = ""
+                if data == "ub_back_menu":
+                    try:
+                        return _handle_back_menu(cq)
+                    except Exception as exc:
+                        logger.warning("[welcome] 处理返回菜单回调失败: %s", exc)
+                        return None
+                return _original(cq)
+
+            handle_callback.__wn4k_welcome__ = True
+            callback_disp.handle_callback = handle_callback
 
         _hooks_installed = True
         logger.info("[welcome] 用户机器人 /start 状态卡钩子已安装")

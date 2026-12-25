@@ -134,7 +134,7 @@ func TestBackupConnectionEnvironment(t *testing.T) {
 func TestMovieListOmitsEpisodeNumbers(t *testing.T) {
 	a := &App{}
 	for _, kind := range []string{"Movie", "Episode"} {
-		m := a.listDTO(Item{Kind: kind}, nil, User{})
+		m := a.listDTO(Item{Kind: kind}, nil, User{}, tmdbListImage{})
 		for _, key := range []string{"IndexNumber", "ParentIndexNumber"} {
 			_, exists := m[key]
 			if exists != (kind == "Episode") {

@@ -120,12 +120,12 @@ func TestResolverListIncludesSource(t *testing.T) {
 	a := testApp(t)
 	x := Item{ID: "movie", Kind: "Movie", Path: "/media/movie.strm", URL: "http://origin/movie.mkv"}
 	r := httptest.NewRequest("GET", "/Items?Ids=movie&Fields=Path,MediaSources", nil)
-	m := a.listDTO(x, r, User{API: true})
+	m := a.listDTO(x, r, User{API: true}, tmdbListImage{})
 	sources, ok := m["MediaSources"].([]M)
 	if !ok || len(sources) != 1 || sources[0]["Path"] != x.URL {
 		t.Fatal("NanShare cannot resolve the STRM source", m)
 	}
-	viewer := a.listDTO(x, r, User{})
+	viewer := a.listDTO(x, r, User{}, tmdbListImage{})
 	if viewer["MediaSources"] == nil || viewer["Path"] != nil {
 		t.Fatal("source exposed to viewer")
 	}

@@ -235,7 +235,7 @@ func (a *App) pageItems(r *http.Request, u User, where string, args []any, order
 }
 
 // Listing avoids sidecar parsing, actor lookups, filesystem image discovery and probing.
-func (a *App) listDTO(x Item, r *http.Request, u User) M {
+func (a *App) listDTO(x Item, r *http.Request, u User, tm tmdbListImage) M {
 	// Clients such as Infuse use episode lists as their detail payload.
 	if hasBrowseDetailFields(r) {
 		m := a.viewerDTO(x, r, u)
@@ -254,7 +254,17 @@ func (a *App) listDTO(x Item, r *http.Request, u User) M {
 		m["PrimaryImageAspectRatio"] = 16.0 / 9
 		if path := episodeThumb(x); path != "" {
 			m["ImageTags"].(M)["Thumb"] = a.imageTag(x.ID, "Thumb", path)
+		} else if tm.Still != "" {
+			m["ImageTags"].(M)["Thumb"] = a.imageTag(x.ID, "Thumb", tm.Still)
 		}
+	} else if x.Poster == "" && tm.Poster != "" {
+		m["ImageTags"] = M{"Primary": a.imageTag(x.ID, "Primary", tm.Poster)}
+	}
+	if x.Overview == "" && tm.Overview != "" {
+		m["Overview"] = tm.Overview
+	}
+	if x.Year == 0 && tm.Year > 0 {
+		m["ProductionYear"] = int(tm.Year)
 	}
 	if u.API {
 		m["Path"] = x.Path
@@ -281,10 +291,11 @@ func (a *App) listDTOs(items []Item, r *http.Request, u User) []M {
 	out := make([]M, 0, len(items))
 	positions := map[string]int{}
 	args := []any{u.ID}
+	tmdbImgs := a.tmdbListImages(items)
 	for _, x := range items {
 		positions[x.ID] = len(out)
 		args = append(args, x.ID)
-		m := a.listDTO(x, r, u)
+		m := a.listDTO(x, r, u, tmdbImgs[x.ID])
 		if !m["IsFolder"].(bool) {
 			m["MediaSourceCount"] = 1
 		}

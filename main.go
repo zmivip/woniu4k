@@ -53,6 +53,7 @@ type App struct {
 	playFront     *playbackFront
 	member        *memberCenter
 	ops           opsState
+	tmdb          tmdbState
 }
 type User struct {
 	ID     string
@@ -113,6 +114,8 @@ func (a *App) init() {
 	must(a.memberSchema())
 	must(a.playbackActivitySchema())
 	must(a.browseSchema())
+	must(a.tmdbSchema())
+	a.tmdbInit()
 	must(a.postgresSchema())
 	must(a.versionsSchema())
 	must(a.initialsSchema())
@@ -1150,6 +1153,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		var n int
 		a.db.QueryRow("SELECT count(*) FROM items").Scan(&n)
 		respond(w, M{"Items": n, "Database": "SQLite WAL / synchronous FULL", "Transcoding": false, "Playback": "302 redirect only", "PlaybackRewrite": a.playbackStatus(r.Context()), "DeviceLeaseSeconds": 180})
+	case "/admin/tmdb":
+		a.tmdbAdmin(w, r)
 	default:
 		fail(w, 404, "not found")
 	}
@@ -1247,6 +1252,7 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 		return
 	}
 	// Respond with local/cached metadata first; network probing never blocks detail rendering.
+	a.tmdbEnsureItem(r.Context(), x)
 	if cfg := a.probeSettings(); !u.API && cfg.Browse {
 		defer func() {
 			a.queueProbe(x, token(r), r.UserAgent(), false)
@@ -1403,6 +1409,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 			a.queueProbe(loaded[0], token(r), r.UserAgent(), false)
 		}()
 	}
+	a.tmdbEnsureList(r.Context(), loaded)
 	out := a.listDTOs(loaded, r, u)
 	if p.Count < 0 {
 		p.Count = p.Position + len(out)
@@ -1619,6 +1626,12 @@ func main() {
 	go a.reclaimIdleMemory()
 	go a.watchMedia()
 	go a.runScanSchedule()
+	go func() {
+		a.tmdbCleanup()
+		for range time.NewTicker(6 * time.Hour).C {
+			a.tmdbCleanup()
+		}
+	}()
 	if e := a.migrateMedia(); e != nil {
 		log.Printf("media cache migration: %v", e)
 	}

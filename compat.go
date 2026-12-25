@@ -13,18 +13,21 @@ import (
 	"strings"
 )
 
+type sidecarActor struct {
+	Name  string `xml:"name"`
+	Role  string `xml:"role"`
+	Thumb string `xml:"thumb"`
+}
+
 type sidecar struct {
 	Plot    string   `xml:"plot"`
 	Runtime float64  `xml:"runtime"`
 	Rating  float64  `xml:"rating"`
 	Genres  []string `xml:"genre"`
 	Studios []string `xml:"studio"`
-	Actors  []struct {
-		Name  string `xml:"name"`
-		Role  string `xml:"role"`
-		Thumb string `xml:"thumb"`
-	} `xml:"actor"`
+	Actors  []sidecarActor `xml:"actor"`
 	OriginalTitle string   `xml:"originaltitle"`
+	Year          int      `xml:"year" json:"Year,omitempty"`
 	Premiered     string   `xml:"premiered"`
 	MPAA          string   `xml:"mpaa"`
 	Tagline       string   `xml:"tagline"`
@@ -84,7 +87,11 @@ func readSidecar(x Item) sidecar {
 	return sidecar{}
 }
 func (a *App) enrich(x Item, m M) {
+	a.tmdbApplyIfNeeded(x)
 	n := a.metadata(x)
+	if x.Year == 0 && n.Year > 0 {
+		m["ProductionYear"] = n.Year
+	}
 	people := []M{}
 	hideMissing := a.hideMissingActors()
 	for _, p := range n.Actors {
@@ -317,6 +324,7 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 		items = append(items, v)
 	}
 	rows.Close()
+	a.tmdbEnsureList(r.Context(), items)
 	out := a.listDTOs(items, r, u)
 	respond(w, M{"Items": out, "TotalRecordCount": len(out)})
 }

@@ -535,6 +535,11 @@ func (a *App) compatScheduledTasks(w http.ResponseWriter, r *http.Request, u Use
 			"Description": "增量刷新媒体库元数据", "Category": "Library", "State": state,
 			"IsHidden": false, "LastExecutionResult": nil, "Triggers": []M{},
 		},
+		{
+			"Id": "tmdb-cleanup", "Name": "Clean TMDB cache", "Key": "CleanTMDBMetadata",
+			"Description": "清理过期的 TMDB 元数据缓存与图片缓存", "Category": "Library", "State": "Idle",
+			"IsHidden": false, "LastExecutionResult": nil, "Triggers": []M{},
+		},
 	}
 	respond(w, tasks)
 }
@@ -551,6 +556,8 @@ func (a *App) compatScheduledTaskRunning(w http.ResponseWriter, r *http.Request,
 			go a.scanAll()
 		case "scan-update":
 			go a.scanAllIncremental()
+		case "tmdb-cleanup":
+			go a.tmdbCleanup()
 		default:
 			fail(w, 404, "任务不存在")
 			return

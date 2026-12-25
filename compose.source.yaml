@@ -54,6 +54,20 @@ services:
       # 可选：出站 Webhook（EmbyHub 等），例如 http://127.0.0.1:10307/api/v1/webhook?token=xxx
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
+      # 按需 TMDB 元数据（TMDB_API_KEY 留空则关闭；本地 NFO 与本地图片始终优先）
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_LANG: ${TMDB_LANG:-zh-CN}
+      TMDB_CACHE_DAYS: ${TMDB_CACHE_DAYS:-30}
+      TMDB_IMAGE_DAYS: ${TMDB_IMAGE_DAYS:-90}
+      TMDB_CACHE_MAX_MB: ${TMDB_CACHE_MAX_MB:-512}
+      TMDB_MAX_CONCURRENCY: ${TMDB_MAX_CONCURRENCY:-3}
+      TMDB_TIMEOUT_MS: ${TMDB_TIMEOUT_MS:-5000}
+      TMDB_LIST_BUDGET_MS: ${TMDB_LIST_BUDGET_MS:-2500}
+      TMDB_API_BASE: ${TMDB_API_BASE:-}
+      TMDB_IMAGE_BASE: ${TMDB_IMAGE_BASE:-}
+      # 内存上限：Go 运行时软上限 + 容器硬上限
+      GOMEMLIMIT: ${GOMEMLIMIT:-200MiB}
+    mem_limit: ${WONIU4K_MEM_LIMIT:-256m}
     volumes:
       - ${APP_DATA_PATH:-app-data}:/app/data
       - ${APP_BACKUP_PATH:-app-backups}:/app/backups

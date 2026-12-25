@@ -10,9 +10,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -77,42 +75,17 @@ func (a *App) indexMetadataGeneration(lib, generation string, jobs ...string) er
 			a.waitScan(job)
 			metas[j] = readSidecar(x)
 		}
+		tmdbOn := a.tmdb.enabled && a.tmdbAny()
 		tx, e := a.db.Begin()
 		if e != nil {
 			return e
 		}
 		for j, x := range batch {
 			n := metas[j]
-			b, _ := json.Marshal(n)
-			var previous string
-			if tx.QueryRow("SELECT data FROM item_metadata WHERE item=?", x.ID).Scan(&previous) == nil && previous == string(b) {
-				continue
+			if tmdbOn {
+				a.tmdbMergeCached(x, &n)
 			}
-			if _, e = tx.Exec("INSERT INTO item_metadata VALUES(?,?) ON CONFLICT(item) DO UPDATE SET data=excluded.data", x.ID, string(b)); e != nil {
-				break
-			}
-			if _, e = tx.Exec("DELETE FROM item_people WHERE item=?", x.ID); e != nil {
-				break
-			}
-			for _, p := range n.Actors {
-				if p.Name == "" {
-					continue
-				}
-				_, e = tx.Exec("INSERT INTO item_people VALUES(?,?,?,?,?,?) ON CONFLICT(item,person,type) DO UPDATE SET name=excluded.name,role=excluded.role,thumb=excluded.thumb", x.ID, personID(p.Name), p.Name, p.Role, "Actor", actorImage(x, p.Name, p.Thumb))
-				if e != nil {
-					break
-				}
-			}
-			if e != nil {
-				break
-			}
-			for _, name := range n.Directors {
-				_, e = tx.Exec("INSERT INTO item_people VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING", x.ID, personID(name), name, "", "Director", "")
-				if e != nil {
-					break
-				}
-			}
-			if e != nil {
+			if e = a.saveItemSidecar(tx, x, n); e != nil {
 				break
 			}
 		}
@@ -125,6 +98,35 @@ func (a *App) indexMetadataGeneration(lib, generation string, jobs ...string) er
 		}
 		after = batch[len(batch)-1].ID
 	}
+}
+
+// saveItemSidecar persists parsed/merged metadata and people rows for one item.
+func (a *App) saveItemSidecar(tx *Transaction, x Item, n sidecar) error {
+	b, _ := json.Marshal(n)
+	var previous string
+	if tx.QueryRow("SELECT data FROM item_metadata WHERE item=?", x.ID).Scan(&previous) == nil && previous == string(b) {
+		return nil
+	}
+	if _, e := tx.Exec("INSERT INTO item_metadata VALUES(?,?) ON CONFLICT(item) DO UPDATE SET data=excluded.data", x.ID, string(b)); e != nil {
+		return e
+	}
+	if _, e := tx.Exec("DELETE FROM item_people WHERE item=?", x.ID); e != nil {
+		return e
+	}
+	for _, p := range n.Actors {
+		if p.Name == "" {
+			continue
+		}
+		if _, e := tx.Exec("INSERT INTO item_people VALUES(?,?,?,?,?,?) ON CONFLICT(item,person,type) DO UPDATE SET name=excluded.name,role=excluded.role,thumb=excluded.thumb", x.ID, personID(p.Name), p.Name, p.Role, "Actor", a.actorImage(x, p.Name, p.Thumb)); e != nil {
+			return e
+		}
+	}
+	for _, name := range n.Directors {
+		if _, e := tx.Exec("INSERT INTO item_people VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING", x.ID, personID(name), name, "", "Director", ""); e != nil {
+			return e
+		}
+	}
+	return nil
 }
 func safeImage(p string) string {
 	real, e := filepath.EvalSymlinks(p)
@@ -141,7 +143,7 @@ func safeImage(p string) string {
 	}
 	return ""
 }
-func actorImage(x Item, name, thumb string) string {
+func (a *App) actorImage(x Item, name, thumb string) string {
 	dir := filepath.Dir(x.Path)
 	if x.Kind == "Series" || x.Kind == "Season" {
 		dir = x.Path
@@ -151,9 +153,8 @@ func actorImage(x Item, name, thumb string) string {
 			return p
 		}
 	}
-	u, e := url.Parse(thumb)
-	if e == nil && u.Scheme == "https" && u.Host == "image.tmdb.org" && strings.HasPrefix(u.Path, "/t/p/") {
-		return u.String()
+	if a.isTMDBImageURL(thumb) {
+		return thumb
 	}
 	return ""
 }
@@ -170,7 +171,7 @@ func (a *App) imagePath(i, kind string) string {
 			if a.db.QueryRow("SELECT 1 FROM actor_image_failures WHERE person=? AND path=? AND expires>?", i, p, time.Now().Unix()).Scan(&failed) == nil {
 				return ""
 			}
-			if strings.HasPrefix(p, "https://image.tmdb.org/") {
+			if a.isTMDBImageURL(p) {
 				return p
 			}
 			return safeImage(p)
@@ -220,6 +221,9 @@ func (a *App) imagePath(i, kind string) string {
 				}
 			}
 		}
+	}
+	if p := a.tmdbImagePath(i, kind); p != "" {
+		return p
 	}
 	if kind == "Primary" && x.Parent != x.Lib && x.Parent != x.ID {
 		if parent, e := a.item(x.Parent); e == nil {
@@ -395,34 +399,8 @@ func (a *App) serveImage(w http.ResponseWriter, r *http.Request, i string) {
 		http.ServeContent(w, r, "cover", time.Time{}, bytes.NewReader(b))
 		return
 	}
-	if strings.HasPrefix(path, "https://image.tmdb.org/") {
-		req, e := http.NewRequestWithContext(r.Context(), "GET", path, nil)
-		if e != nil {
-			fail(w, 502, "图片地址无效")
-			return
-		}
-		res, e := posterHTTP.Do(req)
-		if e != nil {
-			a.markActorImageFailure(i, path)
-			fail(w, 502, "演员图片暂不可用")
-			return
-		}
-		defer res.Body.Close()
-		if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") {
-			a.markActorImageFailure(i, path)
-			fail(w, 502, "演员图片暂不可用")
-			return
-		}
-		b, e := io.ReadAll(io.LimitReader(res.Body, 5<<20+1))
-		if e != nil || len(b) > 5<<20 {
-			fail(w, 502, "图片过大")
-			return
-		}
-		w.Header().Set("Content-Type", http.DetectContentType(b))
-		if serveThumbnail(w, r, bytes.NewReader(b)) {
-			return
-		}
-		http.ServeContent(w, r, "actor", time.Time{}, bytes.NewReader(b))
+	if a.isTMDBImageURL(path) {
+		a.serveTMDBImage(w, r, i, path)
 		return
 	}
 	if path = safeImage(path); path == "" {

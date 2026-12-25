@@ -36,6 +36,26 @@ docker compose -f compose.source.yaml up -d --build
 | `WEBHOOK_URL` | 可选：出站 Webhook 地址，同网络下可填 `http://embyhub:10307/api/v1/webhook?token=xxx`；留空关闭 | 空 |
 | `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 | 空 |
 
+## 按需 TMDB 元数据（有界缓存）
+
+配置 `TMDB_API_KEY` 后启用：仅在打开条目详情页，或列表/海报墙缺少本地海报、剧集缩略图时按需请求 TMDB；本地 NFO 与本地图片始终优先，只补缺失字段，不做全库批量刮削。元数据缓存在 PostgreSQL（`tmdb_cache` / `tmdb_items`），图片缓存在 `$MEDIA_INFO_ROOT/tmdb-cache/img`（默认位于 `app-data` 卷内）。
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `TMDB_API_KEY` | TMDB v3 API Key 或 v4 Read Access Token（`eyJ` 开头）；留空关闭该功能 | 空 |
+| `TMDB_LANG` | 元数据语言 | `zh-CN` |
+| `TMDB_CACHE_DAYS` | 元数据缓存有效期（天） | `30` |
+| `TMDB_IMAGE_DAYS` | 图片磁盘缓存有效期（天） | `90` |
+| `TMDB_CACHE_MAX_MB` | 图片缓存目录上限（MB），超出按最旧文件清理到 90% | `512` |
+| `TMDB_MAX_CONCURRENCY` | 发往 TMDB 的最大并发请求数（上限 8） | `3` |
+| `TMDB_TIMEOUT_MS` | 详情页同步等待上限（毫秒），超时后后台继续 | `5000` |
+| `TMDB_LIST_BUDGET_MS` | 列表页整页等待上限（毫秒） | `2500` |
+| `TMDB_API_BASE` / `TMDB_IMAGE_BASE` | 自定义 TMDB API / 图片地址（反代或测试用） | 官方地址 |
+| `GOMEMLIMIT` | Go 运行时软内存上限 | `200MiB` |
+| `WONIU4K_MEM_LIMIT` | woniu4k 容器 `mem_limit` 硬上限 | `256m` |
+
+运维接口：`GET /admin/tmdb` 查看缓存统计（需管理员或 API Key）；`DELETE /admin/tmdb` 清理过期缓存与图片，`DELETE /admin/tmdb?Mode=all` 清空全部 TMDB 缓存；定时任务 `tmdb-cleanup` 也会每 6 小时自动清理。
+
 以下变量由 `compose.source.yaml` 内部固定，一般无需修改：
 
 | 变量 | 说明 |

@@ -105,6 +105,25 @@ func writeMemberGYCredential(t *testing.T, m *memberCenter, member string) {
 	}
 }
 
+func TestReadBindingAcceptsFloatBoundAt(t *testing.T) {
+	m := testMemberCenter(t)
+	dir := filepath.Join(m.dataDir, "bindings")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"member":"alice","providers":{"115":{"bound_at":1798172029.1704006,"account":"cookie"},"guangya":{"bound_at":1798171464,"account":"qr"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "alice.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := m.readBinding("alice")
+	if err != nil {
+		t.Fatalf("readBinding rejected float bound_at: %v", err)
+	}
+	if rec.Providers["115"].BoundAt != 1798172029 || rec.Providers["guangya"].BoundAt != 1798171464 {
+		t.Fatalf("bound_at parsed wrong: %+v", rec.Providers)
+	}
+}
+
 func TestMemberCookieCryptoRoundTrip(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
 	cookie := "UID=123; CID=abc; SEID=def"

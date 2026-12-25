@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -157,6 +158,36 @@ type bindingRecord struct {
 
 type bindingProvider struct {
 	BoundAt int64 `json:"bound_at"`
+}
+
+// UnmarshalJSON accepts bound_at written either as an integer or as a float
+// (the member portal historically stored time.time(), e.g. 1798172029.17).
+// Rejecting floats would make the whole binding record look corrupt and hide
+// every library from the member.
+func (p *bindingProvider) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		BoundAt json.RawMessage `json:"bound_at"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	p.BoundAt = 0
+	if len(raw.BoundAt) == 0 || string(raw.BoundAt) == "null" {
+		return nil
+	}
+	var f float64
+	if err := json.Unmarshal(raw.BoundAt, &f); err == nil {
+		p.BoundAt = int64(f)
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(raw.BoundAt, &s); err == nil {
+		if n, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil {
+			p.BoundAt = int64(n)
+			return nil
+		}
+	}
+	return errors.New("无效的绑定时间")
 }
 
 func (m *memberCenter) bindingPath(member string) string {

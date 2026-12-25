@@ -29,7 +29,7 @@ class BindingStore:
         if provider not in ("115", "guangya"):
             raise ValueError("Unknown provider")
         record = self.get(member)
-        record["providers"][provider] = {"bound_at": time.time(), **metadata}
+        record["providers"][provider] = {"bound_at": int(time.time()), **metadata}
         self._write(member, record)
         return record
 

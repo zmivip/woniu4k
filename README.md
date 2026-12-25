@@ -65,11 +65,135 @@ docker compose build && docker compose up -d
 - 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计 / 我的 → 网盘绑定）
 - 管理端：`http://服务器IP:10307/`（用 woniu4k 管理员账号密码登录）
 - woniu4k 的 `http://服务器IP:8097/` 会 302 跳转到 `PORTAL_URL`（默认同主机 `:10308`）
-- 首次登录管理端后，在「系统设置 → 对外服务门户」填写 `EMBY 公网地址`（`http://服务器IP:8097`）与 `用户社区公网地址`（`http://服务器IP:10308`），否则用户端会显示容器内地址 `http://woniu4k:8097`
+- 首次登录管理端后，在「系统设置 → 对外服务门户」填写 `EMBY 公网地址`（`http://服务器IP:8097`）与 `用户社区公网地址`（`http://服务器IP:10308`），否则用户端会显示容器内地址 `http://woniu4k:8097`；如已绑定域名，填写对应的 `https://` 域名地址（见[绑定域名](#绑定域名https-反向代理)）
 - 首次登录管理端后，在「系统设置 → 数据获取引擎」选择 **API 穿透**（`playback_data_mode=api`）：woniu4k 的播放记录存在 Postgres，未挂载 `PlaybackReporting.db` 时默认的「直读挂载库」读不到播放历史/排行/仪表盘数据
-- 如需入库/播放事件通知，在 woniu4k 的 `.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`
+- 如需入库/播放事件通知，在 woniu4k 的 `.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`（容器内网地址，绑定域名后无需改动）
 
 `EMBY_API_KEY` 可在 woniu4k 通过 `POST /admin/keys`（管理员令牌）创建，或设置 `BOOTSTRAP_API_KEY` 后重启。
+
+## 绑定域名（HTTPS 反向代理）
+
+如需用域名替代 `http://服务器IP:端口`，推荐用 [Caddy](https://caddyserver.com/) 做反向代理并自动申请 Let's Encrypt 证书。以 `example.com` 为例，使用三个子域名分别暴露用户端、管理端和 Emby 兼容接口（各服务使用绝对路径，子域名比单域名多路径更稳妥）：
+
+| 域名 | 反向代理到 | 用途 |
+| --- | --- | --- |
+| `user.example.com` | `127.0.0.1:10308` | EmbyHub 用户端（社区 / 求片 / 公告 / 统计 / 我的 → 网盘绑定） |
+| `admin.example.com` | `127.0.0.1:10307` | EmbyHub 管理后台 |
+| `emby.example.com` | `127.0.0.1:8097` | Emby 兼容 API 与 302 播放 |
+
+### 1. DNS 解析
+
+在域名服务商处添加三条 **A 记录**，记录值为服务器公网 IP：
+
+| 主机记录 | 类型 | 记录值 |
+| --- | --- | --- |
+| `user` | A | `服务器公网IP` |
+| `admin` | A | `服务器公网IP` |
+| `emby` | A | `服务器公网IP` |
+
+- 使用 Cloudflare 等 CDN 时，先把记录设为 **仅 DNS（灰云）**，让 Caddy 通过 80 端口完成 ACME 校验；证书签发成功后再按需开启代理。
+- 等待解析生效：`dig +short user.example.com` 返回服务器公网 IP 即可继续。
+
+### 2. 配置 Caddy 反向代理
+
+安装 Caddy（Ubuntu / Debian）：
+
+```bash
+sudo apt update && sudo apt install -y caddy
+```
+
+编辑 `/etc/caddy/Caddyfile`（保留已有站点，按需追加）：
+
+```caddyfile
+# 用户端
+http://user.example.com {
+    redir https://{host}{uri} permanent
+}
+user.example.com {
+    reverse_proxy 127.0.0.1:10308
+}
+
+# 管理后台
+http://admin.example.com {
+    redir https://{host}{uri} permanent
+}
+admin.example.com {
+    reverse_proxy 127.0.0.1:10307
+}
+
+# Emby 兼容 API / 302 播放（保留 WebSocket 与流式响应）
+http://emby.example.com {
+    redir https://{host}{uri} permanent
+}
+emby.example.com {
+    reverse_proxy 127.0.0.1:8097 {
+        flush_interval -1
+    }
+}
+```
+
+校验并重载：
+
+```bash
+caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+Caddy 会自动监听 `443` 并通过 `80` 端口完成 HTTP-01 验证、自动续期证书；需在云安全组 / 防火墙放行 `80` 和 `443`（以及通过域名直接访问 10307 / 10308 / 8097 时对应端口）。
+
+> **443 端口已被其他服务占用时**：可让 Caddy 改听 `:8443`（例如 `user.example.com:8443 { reverse_proxy 127.0.0.1:10308 }`，`http://` 块改为 `redir https://{host}:8443{uri} permanent`），80 端口仍用于 ACME 与跳转。此时浏览器、客户端及第 3 步中的所有 URL 都要带 `:8443`（如 `https://user.example.com:8443`）。更推荐将占用 443 的服务迁走，使用标准 443 端口。
+
+### 3. 更新应用里的公网地址
+
+域名可访问后，把原来的 `http://服务器IP:端口` 替换为域名：
+
+**woniu4k `.env`**
+
+```bash
+PUBLIC_URL=https://emby.example.com
+PUBLIC_STREAM_BASE=https://emby.example.com
+PORTAL_URL=https://user.example.com/
+# 容器内网地址保持不变
+WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>
+```
+
+修改后重新启动使环境变量生效（镜像部署用 `docker compose up -d`，源码部署用 `docker compose -f compose.source.yaml up -d`）。
+
+**EmbyHub 对外服务门户**（管理后台「系统设置 → 对外服务门户」）
+
+- `EMBY 公网地址`：`https://emby.example.com`
+- `用户社区公网地址`：`https://user.example.com`
+
+等价于修改 `embyhub/config/config.json` 中的：
+
+- `emby_public_url`：JSON 数组字符串，例如 `[{"name":"极速主线路","url":"https://emby.example.com","is_main":true}]`
+- `user_portal_url`：`https://user.example.com`
+
+> 直接改 `config.json` 前必须先 `docker stop embyhub`，改完再 `docker start embyhub`；容器运行中修改会被退出时的配置保存覆盖。走管理后台页面修改则无需停容器。
+
+**Emby 客户端与播放入口**
+
+- 客户端服务器地址改为 `https://emby.example.com`
+- 若使用 `:8443` 等非标准端口，以上所有 URL 统一补上端口
+- `PUBLIC_STREAM_BASE` 决定签名播放地址的域名，改完建议实际播放一次确认 302 正常
+
+### 4. 验证
+
+```bash
+curl -I https://user.example.com        # 用户端：200 / 302
+curl -I https://admin.example.com/login # 管理后台：200
+curl -I https://emby.example.com/       # 302 跳转到 PORTAL_URL
+curl -s https://emby.example.com/health # 健康检查
+```
+
+最后确认用户端登录、管理后台登录、Emby 客户端连接与播放 302 跳转均正常。
+
+### 注意事项
+
+- **ICP 备案**：服务器位于中国大陆时，绑定 `80`/`443` 域名需先完成 ICP 备案；海外/港澳服务器一般无需备案。
+- **CDN / Cloudflare 代理**：Emby 客户端使用 WebSocket（`/embywebsocket`）且播放依赖 302 直连，开启代理时需允许 WebSocket 透传并关闭 API 响应缓存，否则可能出现无法播放或连接断开。
+- **HTTPS 证书**：Caddy 会自动处理续期；如证书申请失败，优先检查 DNS 是否已指向服务器、云安全组是否放行 80 端口以及域名是否开启了 CDN 代理。
+- **安全建议**：不要长期用明文 HTTP 直接暴露管理后台（10307），建议通过 HTTPS 域名访问，必要时再用防火墙限制来源 IP。
 
 ## 从源码部署
 

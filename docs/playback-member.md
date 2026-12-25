@@ -18,7 +18,7 @@ woniu4k（:8097）
 ```
 
 - 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），因此适配器与授权桥只监听 `127.0.0.1`，不额外暴露端口。
-- `playback` 适配器二进制来自 `go-playback` 构建产物，由 `compose.source.yaml` 挂载到 sidecar 的 `/usr/local/bin/playback`。
+- `playback` 适配器二进制为 `go-playback` 构建产物（Linux x86-64 预编译版已随仓库提供：`playback/bin/playback`），由 `compose.source.yaml` 挂载到 sidecar 的 `/usr/local/bin/playback`；ARM64 服务器需自行构建对应架构替换。
 - 播放凭据授权完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile` 仅保存禁用状态），不依赖额外的 Python 容器或 SQLite。
 
 ## 2. 目录与密钥
@@ -39,8 +39,8 @@ openssl rand -hex 32 > playback/shared/auth.key
 chmod 600 playback/state/secret.key playback/shared/cookie.key \
            playback/state/gy/secret.key playback/shared/auth.key
 chmod 700 playback/shared/cookies playback/shared/member playback/shared/member/bindings playback/state/gy/users
-# 适配器二进制（Linux amd64）
-install -m 0755 /path/to/go-playback/bin/playback playback/bin/playback
+# 适配器二进制（Linux amd64）已随仓库提供，确认可执行即可
+chmod +x playback/bin/playback
 ```
 
 目录与文件的字节契约（与 go-playback 兼容）：

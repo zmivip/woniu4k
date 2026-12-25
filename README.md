@@ -38,7 +38,7 @@
 | `woniu4k-gy` | 光鸭播放适配器，监听 `127.0.0.1:19420` |
 | `embyhub` | 由 `embyhub/docker-compose.yml` 单独启动：门户（`10308`）与管理后台（`10307`），通过 Emby 兼容接口与 API Key 对接 `woniu4k:8097` |
 
-数据卷：`woniu4k_app-data`、`woniu4k_app-backups`、`woniu4k_postgres-data`、`woniu4k_media`（默认媒体卷）。`playback/` 目录以 bind mount 方式挂载密钥、凭据与适配器二进制。
+数据卷：`woniu4k_app-data`、`woniu4k_app-backups`、`woniu4k_postgres-data`、`woniu4k_media`（默认媒体卷）。`playback/` 目录以 bind mount 方式挂载适配器二进制（仓库随附 Linux x86-64 版 `playback/bin/playback`）以及本地密钥与播放凭据。
 
 ## Docker 部署（预构建镜像）
 
@@ -251,7 +251,7 @@ docker compose -f compose.source.yaml up -d --build
 
 `http://服务器IP:8097` 仅提供 Emby 兼容接口与播放 302 重定向，访问 `/` 会跳转到 EmbyHub 用户端（见上节）。管理员账号 `admin` 的初始密码为 `.env` 中的 `ADMIN_PASSWORD`（仅首次初始化时生效）。
 
-> 播放改写与播放凭据需要 `playback/` 目录下的适配器二进制与密钥（`playback/bin/playback`、`playback/state/secret.key`、`playback/shared/*.key` 等）。该目录被 `.gitignore` 排除，不在仓库中，请按 [docs/playback-member.md](docs/playback-member.md) 准备后再启用。
+> 播放改写与播放凭据需要 `playback/` 目录下的适配器二进制与密钥：适配器二进制 `playback/bin/playback`（Linux x86-64 预编译产物）已随仓库提供，无需额外下载；密钥与凭据（`playback/state/secret.key`、`playback/shared/*.key` 等）仍被 `.gitignore` 排除、不入库，请按 [docs/playback-member.md](docs/playback-member.md) 生成与准备后再启用。ARM64 服务器需用 `go-playback` 自行构建对应架构的二进制替换。
 
 ### 启用播放改写（`.env` 示例）
 
@@ -295,7 +295,7 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 - `main.go`、`browsing.go`、`scanner.go`、`compat.go`、`playback_front.go`、`member.go`、`member_policy.go`、`admin_ops.go` 等：Go 后端源码
 - `web/strings/`：Emby 客户端多语言字符串（嵌入二进制，供 Emby 客户端兼容接口使用）
 - `embyhub/`：EmbyHub 门户/管理后台部署编排（`Dockerfile`、`docker-compose.yml`、`.env.example`、`overlay/` 会员网盘绑定增量层）
-- `playback/`：播放适配器二进制、密钥与播放凭据（本地运行数据，不入库）
+- `playback/`：`bin/playback` 为随仓库提供的 Linux x86-64 播放适配器二进制；`state/`、`shared/` 存放本地密钥与播放凭据（运行数据不入库）
 - `docs/`：部署、播放/播放凭据、后台接口、Emby 接口文档
 
 ## 开源与授权

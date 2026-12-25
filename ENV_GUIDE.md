@@ -88,6 +88,6 @@ EmbyHub 由 `embyhub/docker-compose.yml` 单独部署，读取 `embyhub/.env`（
 ## 说明
 
 - 数据库名和用户名为 `emby`，仅用于 PostgreSQL 连接，属于内部命名，不影响对外接口。
-- 播放适配器二进制与密钥放在 `playback/` 目录（`playback/bin/playback`、`playback/state/secret.key`、`playback/shared/*.key` 等），该目录不入库，准备方式见 [docs/playback-member.md](docs/playback-member.md)。
+- 播放适配器二进制 `playback/bin/playback`（Linux amd64）随仓库提供；密钥与播放凭据放在 `playback/state/`、`playback/shared/`（`secret.key`、`cookie.key`、`auth.key` 等），这些运行数据不入库，准备方式见 [docs/playback-member.md](docs/playback-member.md)。
 - 普通用户可见媒体库按名称前缀限制：`115-`（需绑定 115）、`光鸭-`（需绑定光鸭）；管理员不受限。
 - 播放仅做 302 直连，不做视频转码。

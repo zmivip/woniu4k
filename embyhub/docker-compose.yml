@@ -1,11 +1,15 @@
 # EmbyHub 常驻部署（门户 + 管理后台）
-# 用户端：http://服务器IP:10308/（社区 / 求片 / 公告 / 统计）
+# 用户端：http://服务器IP:10308/（社区 / 求片 / 公告 / 统计 / 网盘绑定）
 # 管理端：http://服务器IP:10307/（系统设置 / 用户 / 求片审批 / 插件 / 审计）
+#
+# 镜像：基于 abson2/embyhub:2.7 自建（见 Dockerfile），在用户端「我的」页增加
+#       115 网盘 / 光鸭网盘 扫码绑定，绑定结果写入 woniu4k 的 playback 目录，
+#       与播放 sidecar 共用 bindings / cookies / gy 凭据。
 #
 # 使用前：
 #   1. cp .env.example .env && chmod 600 .env
 #   2. 填写 EMBY_API_KEY（woniu4k 后台 API 密钥）、SECRET_KEY、WEBHOOK_TOKEN
-#   3. docker compose up -d
+#   3. docker compose build && docker compose up -d
 #
 # 网络：加入 woniu4k 的默认网络（woniu4k_default），从而可以直接访问
 # http://woniu4k:8097；woniu4k 的 WEBHOOK_URL 也可填 http://embyhub:10307/...。
@@ -14,7 +18,10 @@ name: embyhub
 
 services:
   embyhub:
-    image: abson2/embyhub:${IMAGE_TAG:-2.7}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: woniu4k-embyhub:${IMAGE_TAG:-2.7}
     container_name: embyhub
     restart: unless-stopped
     ports:
@@ -23,12 +30,20 @@ services:
     volumes:
       - ./config:/workspace/config
       - ./data:/workspace/data
+      # 会员网盘绑定凭据：与 woniu4k 播放 sidecar 共用（bindings / cookies / cookie.key）
+      - ../playback/shared:/member-shared
+      # 光鸭凭据目录（woniu4k 的 GY_DIR 指向同一目录）
+      - ../playback/state/gy:/member-gy
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - EMBY_HOST=${EMBY_HOST:-http://woniu4k:8097}
       - "FORWARDED_ALLOW_IPS=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       - AUTH_GATE_MODE=enforce
       - WEBHOOK_ALLOW_QUERY_TOKEN=1
+      - MEMBER_PORTAL_DATA=/member-shared/member
+      - MEMBER_COOKIE_DIR=/member-shared/cookies
+      - MEMBER_COOKIE_KEY_FILE=/member-shared/cookie.key
+      - MEMBER_GY_DIR=/member-gy
     env_file:
       - ./.env
     networks:

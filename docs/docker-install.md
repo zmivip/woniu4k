@@ -220,12 +220,14 @@ cp .env.example .env && chmod 600 .env
 - `WEBHOOK_TOKEN=`：`openssl rand -hex 16`
 
 ```bash
+docker compose build     # 基于 abson2/embyhub:2.7 叠加 embyhub/overlay（会员网盘绑定）
 docker compose up -d
 docker compose ps        # embyhub 应为 running / healthy
 ```
 
-- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计）
+- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计 / 我的 → 网盘绑定）
 - 管理端：`http://服务器IP:10307/`（用 woniu4k 管理员账号密码登录）
+- 网盘绑定：用户端「我的」页顶部「网盘绑定」卡片支持 115 网盘 / 光鸭网盘 扫码绑定与解绑，绑定结果写入 `playback/shared`（`bindings`、`cookies`）与 `playback/state/gy`，与播放 sidecar 共用同一批凭据文件，并自动同步该会员可见的片库（`115-` / `光鸭-` 前缀库）
 - 首次登录管理端后，在「系统设置 → 对外服务门户」填写 `EMBY 公网地址`（`http://服务器IP:8097`）与 `用户社区公网地址`（`http://服务器IP:10308`），否则用户端「访问节点」会显示容器内地址 `http://woniu4k:8097`
 - 首次登录管理端后，在「系统设置 → 数据获取引擎」选择 **API 穿透**（`playback_data_mode=api`）：woniu4k 的播放记录存在 Postgres，没有挂载 `PlaybackReporting.db`，保持默认的「直读挂载库」会导致播放历史 / 排行 / 仪表盘统计读不到真实数据
 - 事件通知（可选）：在 `/opt/woniu4k/.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`，再 `docker compose up -d` 重建 woniu4k
@@ -234,7 +236,7 @@ docker compose ps        # embyhub 应为 running / healthy
 
 1. **建媒体库**：通过管理员令牌调用 `POST /admin/libraries` 等管理接口添加目录（容器内 `/media/...`），扫描入库。普通用户可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
 2. **管理员不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户。请用普通用户账号登录 Emby 客户端播放。
-3. **播放凭据**：115 Cookie（含 `UID`/`CID`/`SEID`）与光鸭凭据按适配器格式放在 `playback/` 目录，详见 [playback-member.md](playback-member.md)；旧会员中心 `/member` 已下线。
+3. **播放凭据**：115 Cookie（含 `UID`/`CID`/`SEID`）与光鸭凭据按适配器格式放在 `playback/` 目录，详见 [playback-member.md](playback-member.md)；普通会员可在 EmbyHub 用户端「我的 → 网盘绑定」自助扫码绑定/解绑（需先绑定才可播放对应前缀的片库），旧会员中心 `/member` 已下线。
 4. **播放方式**：仅 302 直连媒体源，不做转码 / HLS，请使用客户端直接播放。
 5. **公网访问**：直接用 `IP:8097` 是明文 HTTP；如用域名，建议在前面加 HTTPS 反代，并把 `PUBLIC_STREAM_BASE` 设为 `https://你的域名`（反代需覆盖整个站点，至少 `/s`、`/gy/s` 与 Emby 接口）。
 

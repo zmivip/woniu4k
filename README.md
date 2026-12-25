@@ -57,10 +57,12 @@ woniu4k 不再内置 Web 页面，门户与管理后台由 EmbyHub 提供（独�
 ```bash
 cd embyhub
 cp .env.example .env && chmod 600 .env   # 填写 EMBY_API_KEY / SECRET_KEY / WEBHOOK_TOKEN
-docker compose up -d
+docker compose build && docker compose up -d
 ```
 
-- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计）
+`embyhub/Dockerfile` 基于 `abson2/embyhub:2.7` 叠加 `overlay/` 增量层，在用户端「我的」页增加 **网盘绑定**（115 网盘 / 光鸭网盘 扫码绑定、解绑），绑定凭据写入 `playback/shared`（`bindings`、`cookies`、`cookie.key`）与 `playback/state/gy`，与播放 sidecar 共用同一批文件，绑定/解绑后自动同步该会员的 Emby 库权限。
+
+- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计 / 我的 → 网盘绑定）
 - 管理端：`http://服务器IP:10307/`（用 woniu4k 管理员账号密码登录）
 - woniu4k 的 `http://服务器IP:8097/` 会 302 跳转到 `PORTAL_URL`（默认同主机 `:10308`）
 - 首次登录管理端后，在「系统设置 → 对外服务门户」填写 `EMBY 公网地址`（`http://服务器IP:8097`）与 `用户社区公网地址`（`http://服务器IP:10308`），否则用户端会显示容器内地址 `http://woniu4k:8097`
@@ -123,7 +125,7 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 
 - `main.go`、`browsing.go`、`scanner.go`、`compat.go`、`playback_front.go`、`member.go`、`member_policy.go`、`admin_ops.go` 等：Go 后端源码
 - `web/strings/`：Emby 客户端多语言字符串（嵌入二进制，供 Emby 客户端兼容接口使用）
-- `embyhub/`：EmbyHub 门户/管理后台部署编排（`docker-compose.yml`、`.env.example`）
+- `embyhub/`：EmbyHub 门户/管理后台部署编排（`Dockerfile`、`docker-compose.yml`、`.env.example`、`overlay/` 会员网盘绑定增量层）
 - `playback/`：播放适配器二进制、密钥与播放凭据（本地运行数据，不入库）
 - `docs/`：部署、播放/播放凭据、后台接口、Emby 接口文档
 

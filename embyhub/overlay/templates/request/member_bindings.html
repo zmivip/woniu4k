@@ -1,0 +1,36 @@
+<div class="glass-panel p-6 rounded-3xl mb-5" x-data="{
+providers: [], msg: '', busy: false, cookie: '', credential: '', image: '', token: '', timer: null, gyImage: '', gyToken: '', gyUrl: '', gyTimer: null, gyInterval: 5000, gyExpires: 0,
+async call(path, data) { const r = await fetch('/api/member/'+path, data === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}); if(!r.ok) throw new Error('请求失败，请重新登录后重试'); return await r.json(); },
+async refresh(){try{const r=await this.call('bindings');if(r.status==='success')this.providers=r.data.providers;else this.msg=r.message;}catch(e){this.msg=e.message;}},
+async bindCookie(){this.busy=true;try{const r=await this.call('115/cookie',{cookie:this.cookie});this.msg=r.message;this.cookie='';await this.refresh();}catch(e){this.msg=e.message;}finally{this.busy=false;}},
+async qr(){this.busy=true;this.msg='正在生成二维码';clearTimeout(this.timer);try{const r=await this.call('115/qr',{});if(r.status!=='success')throw new Error(r.message);this.image=r.data.image;this.token=r.data.token;this.msg='请用115 App扫码并确认登录';this.poll();}catch(e){this.msg=e.message;}finally{this.busy=false;}},
+async poll(){if(!this.image)return;try{const r=await this.call('115/qr/status',{token:this.token});if(r.status!=='success'){this.msg=r.message;this.image='';return;}if(r.data.bound){this.msg='115 已绑定';this.image='';await this.refresh();return;}if(r.data.status===1)this.msg='已扫码，请在手机上确认登录';if(r.data.status===-1||r.data.status===-2){this.msg='二维码已失效，请重新生成';this.image='';return;}}catch(e){this.msg=e.message;}this.timer=setTimeout(()=>this.poll(),3000);},
+stopGY(){clearTimeout(this.gyTimer);this.gyImage='';this.gyUrl='';this.gyToken='';},
+async gyQR(){this.busy=true;this.stopGY();try{const r=await this.call('guangya/qr',{});if(r.status!=='success')throw new Error(r.message);this.gyImage=r.data.image;this.gyToken=r.data.token;this.gyUrl=r.data.authorization_url;this.gyInterval=Math.max(5000,r.data.interval*1000);this.gyExpires=Date.now()+r.data.expires_in*1000;this.msg='请用手机扫描光鸭二维码，在官方页面确认授权';this.gyTimer=setTimeout(()=>this.gyPoll(),this.gyInterval);}catch(e){this.msg=e.message;}finally{this.busy=false;}},
+async gyPoll(){const token=this.gyToken;if(!token)return;if(Date.now()>=this.gyExpires){this.stopGY();this.msg='光鸭二维码已过期，请重新生成';return;}try{const r=await this.call('guangya/qr/status',{token});if(token!==this.gyToken)return;if(r.status!=='success'){this.msg=r.message;if(!r.retryable){this.stopGY();return;}}else if(r.data.bound){this.stopGY();this.msg='光鸭已绑定';await this.refresh();return;}}catch(e){this.msg=e.message;}if(token===this.gyToken)this.gyTimer=setTimeout(()=>this.gyPoll(),this.gyInterval);},
+async bindGY(){this.busy=true;this.stopGY();try{const r=await this.call('guangya/credential',{credential:JSON.parse(this.credential)});this.msg=r.message;this.credential='';await this.refresh();}catch(e){this.msg='绑定失败：'+e.message;}finally{this.busy=false;}},
+async unbind(provider){if(!confirm('确定解绑并收回对应片库权限？'))return;this.busy=true;if(provider==='guangya')this.stopGY();try{const r=await this.call('unbind',{provider});this.msg=r.message;await this.refresh();}catch(e){this.msg=e.message;}finally{this.busy=false;}},
+destroy(){clearTimeout(this.timer);this.stopGY();}
+}" x-init="refresh()">
+<h3 class="font-bold text-lg mb-3">网盘绑定</h3>
+<p class="text-sm mb-4" role="status" x-text="msg"></p>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+<section class="border rounded-xl p-4">
+<h4 class="font-bold">115 网盘 <span class="text-sm" x-text="providers.includes('115')?'已绑定':'未绑定'"></span></h4>
+<p class="text-xs text-slate-500 my-2">使用你自己的网盘授权播放，扫码后请在手机上确认。相同设备类型的新登录可能使旧会话失效。</p>
+<button type="button" class="p-2 rounded-lg bg-blue-600 text-white" :disabled="busy" @click="qr()">扫码绑定115</button>
+<img x-show="image" :src="image" alt="115登录二维码" class="w-48 h-48 my-3">
+<details class="mt-3"><summary>手动输入 Cookie</summary><textarea aria-label="115 Cookie" autocomplete="off" x-model="cookie" class="w-full rounded border p-2 mt-2 text-slate-900" placeholder="UID=…; CID=…; SEID=…;"></textarea><button type="button" :disabled="busy || !cookie" @click="bindCookie()" class="p-2 rounded bg-blue-600 text-white">验证并绑定</button></details>
+<button type="button" x-show="providers.includes('115')" :disabled="busy" @click="unbind('115')" class="p-2 text-red-500">解绑115</button>
+</section>
+<section class="border rounded-xl p-4">
+<h4 class="font-bold">光鸭网盘 <span class="text-sm" x-text="providers.includes('guangya')?'已绑定':'未绑定'"></span></h4>
+<p class="text-xs text-slate-500 my-2">使用手机扫码，在光鸭官方页面登录并确认授权。仅保存你自己的网盘授权。</p>
+<button type="button" class="p-2 rounded-lg bg-blue-600 text-white" :disabled="busy" @click="gyQR()">扫码绑定光鸭</button>
+<img x-show="gyImage" :src="gyImage" alt="光鸭授权二维码" class="w-48 h-48 my-3">
+<a x-show="gyUrl" :href="gyUrl" target="_blank" rel="noopener noreferrer" class="block text-blue-500 my-2">在光鸭官方页面打开授权</a>
+<details class="mt-3"><summary>手动输入授权 JSON</summary>
+<textarea aria-label="光鸭授权凭据" autocomplete="off" x-model="credential" class="w-full rounded border p-2 text-slate-900" placeholder='{"tokens":{"access_token":"…","refresh_token":"…"}}'></textarea>
+<button type="button" :disabled="busy || !credential" @click="bindGY()" class="p-2 rounded bg-blue-600 text-white">验证并绑定光鸭</button></details>
+<button type="button" x-show="providers.includes('guangya')" :disabled="busy" @click="unbind('guangya')" class="p-2 text-red-500">解绑光鸭</button>
+</section></div></div>

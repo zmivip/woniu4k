@@ -25,7 +25,7 @@ logger = logging.getLogger("uvicorn")
 _hooks_lock = threading.Lock()
 _hooks_installed = False
 
-WARNING_LINE = "⚠️ 请先绑定网盘 CK 才能播放，未绑定点击播放会被拒绝！"
+WARNING_LINE = "⚠️ 请先绑定网盘 会员CK 才能播放，未绑定点击播放会被拒绝！"
 
 
 def _safe(fn, default=None):
@@ -108,7 +108,7 @@ def _build_welcome(tg_user_id, tg_name, binding) -> str:
             f"👋 欢迎回来，<b>{name}</b>！\n"
             f"{WARNING_LINE}\n\n"
             f"{card}\n\n"
-            "🎬 EmbyHub 用户自助服务\n"
+            "🎬 蜗牛emby 用户自助服务\n"
             "请选择你需要的服务："
         )
     name = _escape(tg_name or "")
@@ -116,7 +116,7 @@ def _build_welcome(tg_user_id, tg_name, binding) -> str:
         f"👋 你好 <b>{name}</b>！\n"
         f"{WARNING_LINE}\n\n"
         f"{card}\n\n"
-        "🎬 这是 <b>EmbyHub</b> 用户自助服务机器人\n\n"
+        "🎬 这是 <b>蜗牛emby</b> 用户自助服务机器人\n\n"
         "你还没有绑定账号，请先完成绑定或注册："
     )
 

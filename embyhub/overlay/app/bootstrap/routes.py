@@ -16,6 +16,7 @@ def register_static_assets(app: FastAPI) -> None:
 def register_routes(app: FastAPI) -> None:
     from app.domains.media_requests import router as media_request
     from app.domains.member_portal import router as member_portal
+    from app.domains.member_portal import tg_bind
     from app.bot import bot as bot_router
     from app.domains.notifications import (
         calendar_notify,
@@ -69,6 +70,8 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(messages.router)
     app.include_router(pwa.router)
     app.include_router(member_portal.router)
+    app.include_router(tg_bind.router)
+    tg_bind.install_bot_hooks()
 
     register_calendar_notify_routes(app)
     register_plugin_routes(app)

@@ -32,6 +32,7 @@ credentials*
 # Deployment-specific credentials and repair snapshots
 .*.env
 *credentials*
+!embyhub/overlay/app/domains/member_portal/admin_credentials.py
 backup*/
 repair*/
 *.old

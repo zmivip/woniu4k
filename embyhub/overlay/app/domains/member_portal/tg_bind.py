@@ -54,6 +54,82 @@ _hooks_installed = False
 _hooks_lock = threading.Lock()
 _last_request = {}
 _last_request_lock = threading.Lock()
+_internal_ctx = threading.local()
+
+# Buttons that mark an inline keyboard as a bot navigation / main menu so the
+# scan-bind entry can be added everywhere the bot shows a menu.
+_MENU_CALLBACKS = (
+    "ub_menu_profile",
+    "ub_menu_unbind",
+    "ub_menu_checkin",
+    "ub_menu_points",
+    "ub_menu_shop",
+    "ub_menu_library",
+    "ub_menu_server",
+    "ub_menu_renew",
+    "ub_menu_password",
+    "ub_menu_request",
+    "ub_menu_myrequests",
+    "ub_menu_code",
+    "ub_menu_register",
+    "ub_menu_bind",
+)
+_SCAN_BIND_BUTTON = {"text": "📷 扫码绑定", "callback_data": _SCAN_CALLBACK}
+
+
+def _raw_send(chat_id, text, reply_markup=None):
+    """Send a bot message without injecting the extra scan-bind button."""
+    from app.bot.user_bot import user_bot_telegram_service as ts
+
+    prev = getattr(_internal_ctx, "skip_inject", False)
+    _internal_ctx.skip_inject = True
+    try:
+        return ts.send(chat_id, text, reply_markup)
+    finally:
+        _internal_ctx.skip_inject = prev
+
+
+def _raw_edit(chat_id, message_id, text, reply_markup=None):
+    """Edit a bot message without injecting the extra scan-bind button."""
+    from app.bot.user_bot import user_bot_telegram_service as ts
+
+    prev = getattr(_internal_ctx, "skip_inject", False)
+    _internal_ctx.skip_inject = True
+    try:
+        return ts.edit(chat_id, message_id, text, reply_markup)
+    finally:
+        _internal_ctx.skip_inject = prev
+
+
+def _inject_scan_bind_button(reply_markup):
+    """Add 「📷 扫码绑定」 to bot menu keyboards (idempotent, keeps layout)."""
+    if not isinstance(reply_markup, dict):
+        return reply_markup
+    rows = reply_markup.get("inline_keyboard")
+    if not isinstance(rows, list) or not rows:
+        return reply_markup
+    has_scan = False
+    is_menu = False
+    for row in rows:
+        if not isinstance(row, list):
+            continue
+        for button in row:
+            if not isinstance(button, dict):
+                continue
+            data = button.get("callback_data")
+            if data == _SCAN_CALLBACK:
+                has_scan = True
+            elif data in _MENU_CALLBACKS:
+                is_menu = True
+            if data == "ub_back_menu" and "主菜单" in str(button.get("text") or ""):
+                is_menu = True
+    if has_scan or not is_menu:
+        return reply_markup
+    new_rows = [list(row) if isinstance(row, list) else row for row in rows]
+    new_rows.insert(0, [dict(_SCAN_BIND_BUTTON)])
+    new_markup = dict(reply_markup)
+    new_markup["inline_keyboard"] = new_rows
+    return new_markup
 
 
 # --------------------------------------------------------------------------
@@ -433,7 +509,7 @@ def _notify_bound(record: dict) -> None:
             "发送 /menu 打开主菜单"
         )
         markup = user_bot_menu_service.main_menu_keyboard(binding)
-        user_bot_telegram_service.send(chat_id, text, markup)
+        _raw_send(chat_id, text, markup)
     except Exception as exc:
         logger.warning("[tgbind] 通知 Telegram 绑定结果失败: %s", exc)
 
@@ -457,7 +533,7 @@ def _start_scan_bind(chat_id, tg_user_id, tg_username, tg_display_name, edit_msg
     tg_user_id_str = str(tg_user_id)
     try:
         if binding_service.is_blacklisted(tg_user_id_str):
-            user_bot_telegram_service.send(
+            _raw_send(
                 chat_id, "🚫 你已被限制使用本机器人，无法绑定账号。如需帮助请联系管理员。"
             )
             return
@@ -471,10 +547,20 @@ def _start_scan_bind(chat_id, tg_user_id, tg_username, tg_display_name, edit_msg
         existing = None
     if existing:
         name = html.escape(str(existing.get("emby_username") or "未知账号"))
-        user_bot_telegram_service.send(
-            chat_id,
-            f"⚠️ 当前已绑定 Emby 账号 <b>{name}</b>。\n\n如需更换绑定，请先发送 /unbind 解绑后再扫码绑定。",
+        text = (
+            f"⚠️ 当前已绑定 Emby 账号 <b>{name}</b>。\n\n"
+            "如需更换绑定，请先发送 /unbind 解绑后再扫码绑定。"
         )
+        markup = {
+            "inline_keyboard": [
+                [{"text": "🔓 解绑账号", "callback_data": "ub_menu_unbind"}],
+                [{"text": "🔙 返回菜单", "callback_data": "ub_back_menu"}],
+            ]
+        }
+        if edit_msg_id is not None:
+            _raw_edit(chat_id, edit_msg_id, text, markup)
+        else:
+            _raw_send(chat_id, text, markup)
         return
 
     now = time.time()
@@ -488,7 +574,7 @@ def _start_scan_bind(chat_id, tg_user_id, tg_username, tg_display_name, edit_msg
         created = create_token(tg_user_id_str, chat_id, tg_username, tg_display_name)
     except Exception as exc:
         logger.warning("[tgbind] 生成绑定二维码失败: %s", exc)
-        user_bot_telegram_service.send(chat_id, "❌ 生成绑定二维码失败，请稍后重试。")
+        _raw_send(chat_id, "❌ 生成绑定二维码失败，请稍后重试。")
         return
 
     url = created["url"]
@@ -530,7 +616,7 @@ def _start_scan_bind(chat_id, tg_user_id, tg_username, tg_display_name, edit_msg
         logger.warning("[tgbind] 发送二维码图片失败，回退为文字链接: %s", exc)
 
     if not sent:
-        user_bot_telegram_service.send(
+        _raw_send(
             chat_id,
             caption + f"\n\n🔗 打开绑定页面：\n{url}",
             markup,
@@ -538,7 +624,7 @@ def _start_scan_bind(chat_id, tg_user_id, tg_username, tg_display_name, edit_msg
 
     if edit_msg_id is not None:
         try:
-            user_bot_telegram_service.edit(
+            _raw_edit(
                 chat_id,
                 edit_msg_id,
                 "📷 <b>扫码绑定</b>\n\n已发送绑定二维码，请扫描上方图片并在手机上确认。",
@@ -584,7 +670,7 @@ def _handle_bind_callback(cq: dict) -> bool:
             "⌨️ <b>用户名密码绑定</b>\n发送 <code>/bind 用户名 密码</code>"
         )
         try:
-            user_bot_telegram_service.edit(chat_id, msg_id, text, _bind_choice_markup())
+            _raw_edit(chat_id, msg_id, text, _bind_choice_markup())
         except Exception:
             pass
         return True
@@ -596,7 +682,7 @@ def _handle_bind_callback(cq: dict) -> bool:
         )
         markup = {"inline_keyboard": [[{"text": "🔙 返回", "callback_data": "ub_back_menu"}]]}
         try:
-            user_bot_telegram_service.edit(chat_id, msg_id, text, markup)
+            _raw_edit(chat_id, msg_id, text, markup)
         except Exception:
             pass
         return True
@@ -620,9 +706,7 @@ def _handle_message(msg: dict, original_handler) -> bool:
         if command in _SCAN_COMMANDS:
             if chat_type != "private":
                 try:
-                    from app.bot.user_bot import user_bot_telegram_service
-
-                    user_bot_telegram_service.send(chat_id, "🔒 请私聊机器人发送 /scanbind 进行扫码绑定。")
+                    _raw_send(chat_id, "🔒 请私聊机器人发送 /scanbind 进行扫码绑定。")
                 except Exception:
                     pass
                 return True
@@ -636,10 +720,9 @@ def _handle_message(msg: dict, original_handler) -> bool:
                 return original_handler(msg)
             if tg_user_id is None or chat_id is None:
                 return True
-            from app.bot.user_bot import user_bot_telegram_service
 
             try:
-                user_bot_telegram_service.send(
+                _raw_send(
                     chat_id,
                     "📝 <b>绑定账号</b>\n\n请选择绑定方式：",
                     _bind_choice_markup(),
@@ -663,11 +746,47 @@ def install_bot_hooks() -> None:
                 user_bot_callback_dispatcher_service,
                 user_bot_menu_service,
                 user_bot_message_dispatcher_service,
+                user_bot_telegram_service,
             )
             import app.bot.user_bot.user_bot_service  # noqa: F401  (wires dependency providers)
         except Exception as exc:
             logger.warning("[tgbind] 用户机器人模块不可用，跳过扫码绑定钩子: %s", exc)
             return
+
+        # Inject 「📷 扫码绑定」 into every bot navigation keyboard (main menu,
+        # /start, /help, profile, checkin, points, shop, requests, ...).
+        original_send = user_bot_telegram_service.send
+        if not getattr(original_send, "__wn4k_scan_bind__", False):
+
+            def send(chat_id, text, reply_markup=None, _original=original_send):
+                if not getattr(_internal_ctx, "skip_inject", False):
+                    reply_markup = _inject_scan_bind_button(reply_markup)
+                return _original(chat_id, text, reply_markup)
+
+            send.__wn4k_scan_bind__ = True
+            user_bot_telegram_service.send = send
+
+        original_edit = user_bot_telegram_service.edit
+        if not getattr(original_edit, "__wn4k_scan_bind__", False):
+
+            def edit(chat_id, message_id, text, reply_markup=None, _original=original_edit):
+                if not getattr(_internal_ctx, "skip_inject", False):
+                    reply_markup = _inject_scan_bind_button(reply_markup)
+                return _original(chat_id, message_id, text, reply_markup)
+
+            edit.__wn4k_scan_bind__ = True
+            user_bot_telegram_service.edit = edit
+
+        original_reply = getattr(user_bot_telegram_service, "reply", None)
+        if callable(original_reply) and not getattr(original_reply, "__wn4k_scan_bind__", False):
+
+            def reply(chat_id, text, reply_markup=None, msg_id=None, _original=original_reply):
+                if not getattr(_internal_ctx, "skip_inject", False):
+                    reply_markup = _inject_scan_bind_button(reply_markup)
+                return _original(chat_id, text, reply_markup, msg_id)
+
+            reply.__wn4k_scan_bind__ = True
+            user_bot_telegram_service.reply = reply
 
         original_menu = user_bot_menu_service.main_menu_keyboard
         if not getattr(original_menu, "__wn4k_scan_bind__", False):

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoginSessionClientFields(t *testing.T) {
@@ -45,6 +46,49 @@ func TestLoginSessionClientFields(t *testing.T) {
 	a.serve(w, httptest.NewRequest("GET", "/emby/Items/Counts", nil))
 	if w.Code != 401 {
 		t.Fatal("anonymous counts must remain protected")
+	}
+}
+
+func TestUsersLastLoginDateISO(t *testing.T) {
+	a := testApp(t)
+	r := httptest.NewRequest("POST", "/emby/Users/AuthenticateByName", strings.NewReader(`{"Username":"admin","Pw":"test-password-12345"}`))
+	r.Header.Set("X-Emby-Authorization", `MediaBrowser Client="test", Device="test", DeviceId="test", Version="1.0"`)
+	w := httptest.NewRecorder()
+	a.serve(w, r)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var login struct{ AccessToken string }
+	if e := json.Unmarshal(w.Body.Bytes(), &login); e != nil || login.AccessToken == "" {
+		t.Fatal(e, w.Body.String())
+	}
+	if _, e := a.db.Exec("INSERT INTO users(id,name,hash,admin,first_admin,max_devices) VALUES('never','never','',0,0,2)"); e != nil {
+		t.Fatal(e)
+	}
+	r = httptest.NewRequest("GET", "/emby/Users", nil)
+	r.Header.Set("X-Emby-Token", login.AccessToken)
+	w = httptest.NewRecorder()
+	a.serve(w, r)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var users []map[string]any
+	if e := json.Unmarshal(w.Body.Bytes(), &users); e != nil {
+		t.Fatal(e)
+	}
+	seen := map[string]map[string]any{}
+	for _, u := range users {
+		seen[u["Name"].(string)] = u
+	}
+	last, ok := seen["admin"]["LastLoginDate"].(string)
+	if !ok {
+		t.Fatalf("admin LastLoginDate must be ISO string: %#v", seen["admin"]["LastLoginDate"])
+	}
+	if _, e := time.Parse("2006-01-02T15:04:05.0000000Z", last); e != nil || !strings.HasPrefix(last, "20") {
+		t.Fatalf("bad admin LastLoginDate %q: %v", last, e)
+	}
+	if _, exists := seen["never"]["LastLoginDate"]; exists {
+		t.Fatalf("never-logged-in user should omit LastLoginDate: %#v", seen["never"]["LastLoginDate"])
 	}
 }
 

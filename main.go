@@ -795,7 +795,11 @@ func (a *App) users() []M {
 			dto := a.userDTO(u)
 			var last int64
 			a.db.QueryRow("SELECT last_login FROM user_logins WHERE user_id=?", u.ID).Scan(&last)
-			dto["LastLoginDate"] = last
+			// Emby clients (and EmbyHub) parse LastLoginDate as an ISO-8601
+			// timestamp; omit it for users that have never logged in.
+			if last > 0 {
+				dto["LastLoginDate"] = time.Unix(last, 0).UTC().Format("2006-01-02T15:04:05.0000000Z")
+			}
 			out = append(out, dto)
 		}
 	}

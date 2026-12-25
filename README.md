@@ -251,7 +251,7 @@ docker compose -f compose.source.yaml up -d --build
 
 `http://服务器IP:8097` 仅提供 Emby 兼容接口与播放 302 重定向，访问 `/` 会跳转到 EmbyHub 用户端（见上节）。管理员账号 `admin` 的初始密码为 `.env` 中的 `ADMIN_PASSWORD`（仅首次初始化时生效）。
 
-> 播放改写与播放凭据需要 `playback/` 目录下的适配器二进制与密钥：适配器二进制 `playback/bin/playback`（Linux x86-64 预编译产物）已随仓库提供，无需额外下载；密钥与凭据（`playback/state/secret.key`、`playback/shared/*.key` 等）仍被 `.gitignore` 排除、不入库，请按 [docs/playback-member.md](docs/playback-member.md) 生成与准备后再启用。ARM64 服务器需用 `go-playback` 自行构建对应架构的二进制替换。
+> 播放改写与播放凭据需要 `playback/` 目录下的适配器二进制与密钥：适配器二进制 `playback/bin/playback`（Linux x86-64 预编译产物）与完整源码 `go-playback/`（18 个 Go 文件，Go 1.27）均已随仓库提供，无需额外下载；密钥与凭据（`playback/state/secret.key`、`playback/shared/*.key` 等）仍被 `.gitignore` 排除、不入库，请按 [docs/playback-member.md](docs/playback-member.md) 生成与准备后再启用。ARM64 服务器可用 `go-playback/` 源码交叉编译替换（见 [go-playback/README.md](go-playback/README.md)）。
 
 ### 启用播放改写（`.env` 示例）
 
@@ -296,6 +296,7 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 - `web/strings/`：Emby 客户端多语言字符串（嵌入二进制，供 Emby 客户端兼容接口使用）
 - `embyhub/`：EmbyHub 门户/管理后台部署编排（`Dockerfile`、`docker-compose.yml`、`.env.example`、`overlay/` 会员网盘绑定增量层）
 - `playback/`：`bin/playback` 为随仓库提供的 Linux x86-64 播放适配器二进制；`state/`、`shared/` 存放本地密钥与播放凭据（运行数据不入库）
+- `go-playback/`：播放适配器完整 Go 源码（18 个 `.go` + `go.mod`/`go.sum`，`go 1.27`，纯 Go 依赖），与 `playback/bin/playback` 同源，见 [go-playback/README.md](go-playback/README.md)
 - `docs/`：部署、播放/播放凭据、后台接口、Emby 接口文档
 
 ## 开源与授权

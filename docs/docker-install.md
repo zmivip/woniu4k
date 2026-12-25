@@ -106,10 +106,10 @@ chmod 700 playback/shared/cookies playback/shared/member \
 chmod +x playback/bin/playback   # 若权限丢失
 ```
 
-- **完整部署**（含 115 / 光鸭 播放改写）：直接使用仓库内的 `playback/bin/playback`；ARM64 服务器需用 `go-playback` 自行构建对应架构二进制替换。
+- **完整部署**（含 115 / 光鸭 播放改写）：直接使用仓库内的 `playback/bin/playback`；ARM64 服务器可用仓库内的 `go-playback/` 源码交叉编译对应架构二进制替换（`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build`，需 Go 1.27，见 [go-playback/README.md](../go-playback/README.md)）。
 - **仅主服务**（不做播放改写）：不启动两个适配器容器即可，先执行上面的目录与密钥初始化，然后第 7 步用 `docker compose up -d woniu4k postgres` 启动，`.env` 中 `PLAYBACK_REWRITE` 留空。
 
-> 密钥与凭据文件（`playback/state/`、`playback/shared/` 等）切勿提交到 Git，已在 `.gitignore` 中排除；仅 `playback/bin/playback` 随仓库入库。目录与文件字节契约详见 [playback-member.md](playback-member.md)。
+> 密钥与凭据文件（`playback/state/`、`playback/shared/` 等）切勿提交到 Git，已在 `.gitignore` 中排除；随仓库入库的是 `playback/bin/playback` 二进制与 `go-playback/` 源码（源码本身不含任何密钥，均在运行时从上述文件读取）。目录与文件字节契约详见 [playback-member.md](playback-member.md)。
 
 ## 5. 配置 `.env`
 

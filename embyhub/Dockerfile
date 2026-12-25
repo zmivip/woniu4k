@@ -46,6 +46,8 @@ RUN rm -f /workspace/app/bootstrap/routes.pyc \
     grep -q 'welcome_status.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     test -f /workspace/app/domains/member_portal/notify_bot_hooks.py && \
     grep -q 'notify_bot_hooks.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
+    test -f /workspace/app/domains/member_portal/notify_bot_admin_tools.py && \
+    grep -q 'notify_bot_admin_tools.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     echo "member portal overlay verified"
 
 # 管理端「机器人助手」页：已保存的敏感字段（TG Bot Token 等）脱敏回填，避免保存/刷新后显示为空像未保存

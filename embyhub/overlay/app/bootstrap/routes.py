@@ -17,6 +17,7 @@ def register_routes(app: FastAPI) -> None:
     from app.domains.media_requests import router as media_request
     from app.domains.member_portal import router as member_portal
     from app.domains.member_portal import netdisk_bind
+    from app.domains.member_portal import notify_bot_admin_tools
     from app.domains.member_portal import notify_bot_hooks
     from app.domains.member_portal import welcome_status
     from app.bot import bot as bot_router
@@ -75,6 +76,7 @@ def register_routes(app: FastAPI) -> None:
     netdisk_bind.install_bot_hooks()
     welcome_status.install_bot_hooks()
     notify_bot_hooks.install_bot_hooks()
+    notify_bot_admin_tools.install_bot_hooks()
 
     register_calendar_notify_routes(app)
     register_plugin_routes(app)

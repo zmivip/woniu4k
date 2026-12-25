@@ -152,11 +152,17 @@ PUBLIC_STREAM_BASE=http://服务器公网IP:8097
 
 完整变量说明见 [ENV_GUIDE.md](../ENV_GUIDE.md)。
 
-## 6. 登录 GHCR 并拉取镜像
+## 6. 拉取镜像
 
-`ghcr.io/zmivip/woniu4k` 默认是**私有包**，拉取前需登录（若已在 GitHub 包设置里改为 Public 可跳过本节）：
+`ghcr.io/zmivip/woniu4k` 已设为**公开包**，可直接拉取，无需登录：
 
-1. 用 `zmivip` 账号生成 PAT：GitHub → Settings → Developer settings → Personal access tokens
+```bash
+docker compose pull
+```
+
+若后续在 GitHub 包设置里改回 Private，则需要用 `zmivip` 账号生成 PAT 登录后再拉取：
+
+1. GitHub → Settings → Developer settings → Personal access tokens
    - Classic：勾选 `read:packages`
    - 或 Fine-grained：Resource owner 选 `zmivip`，Permissions → `Packages` 设为 Read-only
 2. 在服务器登录并拉取：
@@ -254,7 +260,7 @@ docker compose up -d
 
 | 现象 | 处理 |
 | --- | --- |
-| `docker compose pull` 报 `denied` / `unauthorized` | 私有包未登录或 PAT 缺 `read:packages`；重新 `docker login ghcr.io -u zmivip` |
+| `docker compose pull` 报 `denied` / `unauthorized` | 包被改回私有：先 `docker login ghcr.io -u zmivip`（PAT 需 `read:packages`），或检查网络/镜像加速 |
 | 端口被占用 | 修改 `.env` 的 `HTTP_PORT`，或停掉占用 `8097` 的进程 |
 | `playback-p115` / `playback-gy` 反复重启 | 检查 `playback/bin/playback` 是否存在且可执行（`ls -l playback/bin/playback`），以及 `secret.key` 是否 ≥16 字节 |
 | 启动报密钥/目录错误 | 回到第 4 步补齐 `playback/state/secret.key`、`playback/shared/auth.key`、`playback/shared/cookie.key` 等文件，并确认没有把文件路径创建成目录 |

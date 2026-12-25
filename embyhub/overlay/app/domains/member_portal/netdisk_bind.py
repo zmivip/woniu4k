@@ -8,7 +8,8 @@ That keeps the existing member lock, credential encryption, binding rollback and
 Emby library policy sync untouched.
 
 Flow:
-1. A bound bot user taps 「📷 扫码绑定115」 / 「📷 扫码绑定光鸭」 in the main menu.
+1. A bound bot user opens 「☁️ 网盘绑定管理」 in the main menu and taps
+   「📷 扫码绑定115」 / 「📷 扫码绑定光鸭」.
 2. The bot asks the portal backend for a QR code and sends it as a photo.
 3. A background thread polls the portal status endpoint; on success the portal
    writes the encrypted credential + binding record, syncs Emby library policy,
@@ -82,10 +83,6 @@ class _BotRequest:
 
 def _menu_rows():
     return [
-        [
-            {"text": "📷 扫码绑定115", "callback_data": CB_BIND115},
-            {"text": "📷 扫码绑定光鸭", "callback_data": CB_BINDGY},
-        ],
         [
             {"text": "☁️ 网盘绑定管理", "callback_data": CB_PANEL},
         ],
@@ -702,7 +699,7 @@ def install_bot_hooks() -> None:
                             isinstance(row, list)
                             and any(
                                 isinstance(button, dict)
-                                and button.get("callback_data") in (CB_BIND115, CB_BINDGY)
+                                and button.get("callback_data") == CB_PANEL
                                 for button in row
                             )
                             for row in rows

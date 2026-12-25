@@ -28,6 +28,28 @@ def _save(root, member, state):
     MemberStore.atomic(_path(root, member), json.dumps(state).encode())
 
 
+def _keystream_xor(key, nonce, data):
+    result = bytearray()
+    for i in range(0, len(data), 32):
+        block = hashlib.sha256(key + nonce + (i // 32).to_bytes(8, "big")).digest()
+        result.extend(a ^ b for a, b in zip(data[i:i + 32], block))
+    return bytes(result)
+
+
+def _seal(token, text):
+    # Keyed by the browser-held QR token, so the state file alone never holds a
+    # plaintext 115 cookie (e.g. if a member is deleted before consume()).
+    key = hashlib.sha256(token.encode()).digest()
+    nonce = secrets.token_bytes(8)
+    return base64.b64encode(nonce + _keystream_xor(key, nonce, text.encode())).decode()
+
+
+def _open(token, sealed):
+    key = hashlib.sha256(token.encode()).digest()
+    raw = base64.b64decode(sealed)
+    return _keystream_xor(key, raw[:8], raw[8:]).decode()
+
+
 def invalidate(root, member):
     old = _load(root, member)
     if old:
@@ -90,8 +112,8 @@ def poll_qr(root, member, user_id, token):
     state = _get(root, member, user_id, token)
     if state.get("done"):
         return "bound", None
-    if state.get("cookie"):
-        return "authorized", state["cookie"]
+    if state.get("cookie_enc"):
+        return "authorized", _open(token, state["cookie_enc"])
     if state["next"] > time.time():
         return "pending", None
     state["next"] = time.time() + 3
@@ -122,10 +144,11 @@ def poll_qr(root, member, user_id, token):
     cookies = (response.json().get("data") or {}).get("cookie") or response.cookies.get_dict()
     if not isinstance(cookies, dict) or not all(cookies.get(k) for k in ("UID", "CID", "SEID")):
         raise ValueError("凭据兑换失败，请重新扫码")
-    state["cookie"] = "; ".join(str(k) + "=" + str(v) for k, v in cookies.items())
+    state["cookie_enc"] = _seal(token, "; ".join(str(k) + "=" + str(v) for k, v in cookies.items()))
     state.pop("data", None)
+    state.pop("cookie", None)
     _save(root, member, state)
-    return "authorized", state["cookie"]
+    return "authorized", _open(token, state["cookie_enc"])
 
 
 def consume(root, member, user_id, token):
@@ -133,5 +156,9 @@ def consume(root, member, user_id, token):
     _save(
         root,
         member,
-        {k: v for k, v in dict(state, done=True).items() if k not in ("cookie", "data")},
+        {
+            k: v
+            for k, v in dict(state, done=True).items()
+            if k not in ("cookie", "cookie_enc", "data")
+        },
     )

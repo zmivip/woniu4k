@@ -138,7 +138,7 @@ def check_page_permission(request: Request, path: str):
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>无访问权限 - WN4K</title>
-    <link rel="icon" href="/static/img/favicon.png?v=20261225" type="image/png">
+    <link rel="icon" href="/static/img/favicon.png?v=20261225b" type="image/png">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         * {{ margin: 0; padding: 0; box-sizing: border-box; }}
@@ -345,7 +345,7 @@ async def get_manifest():
         "display": "standalone",
         "background_color": "#ffffff",
         "theme_color": "#4f46e5",
-        "icons": [{"src": "/static/img/logo-app.png?v=20261225", "sizes": "180x180", "type": "image/png"}, {"src": "/static/img/logo-app.png?v=20261225", "sizes": "512x512", "type": "image/png"}]
+        "icons": [{"src": "/static/img/logo-app.png?v=20261225b", "sizes": "180x180", "type": "image/png"}, {"src": "/static/img/logo-app.png?v=20261225b", "sizes": "512x512", "type": "image/png"}]
     })
 
 from fastapi.responses import PlainTextResponse

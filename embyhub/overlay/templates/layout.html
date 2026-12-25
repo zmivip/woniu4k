@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>{% block title %}WN4K Admin{% endblock %}</title>
-    <link rel="icon" href="/static/img/favicon.png?v=20261225" type="image/png">
+    <link rel="icon" href="/static/img/favicon.png?v=20261225b" type="image/png">
     
     <!-- 🔥 DNS 预连接 + 资源预加载（加速 CDN 资源加载） -->
     <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     
     <meta name="theme-color" content="#4f46e5">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261225">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261225b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="WN4K">
@@ -240,7 +240,7 @@
     <aside class="w-[240px] h-screen sticky top-0 bg-apple-cardLight dark:bg-apple-cardDark border-r border-apple-borderLight dark:border-apple-borderDark hidden md:flex flex-col shrink-0 z-50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] dark:shadow-none">
         
         <div class="px-6 pt-5 pb-6 flex items-center gap-3.5 shrink-0">
-            <img src="/static/img/logo-app.png?v=20261225" alt="WN4K" class="w-11 h-11 -ml-1 shrink-0">
+            <img src="/static/img/logo-app.png?v=20261225b" alt="WN4K" class="w-11 h-11 -ml-1 shrink-0">
             <div class="flex flex-col">
                 <div class="flex items-center leading-none">
                     <span class="font-black text-[20px] tracking-tight text-gray-900 dark:text-white">WN</span>
@@ -343,7 +343,7 @@
             <div class="relative z-10 flex items-center justify-between w-full h-full px-4 md:px-8">
                 
                 <div class="flex items-center gap-1 md:hidden min-w-0 flex-1 overflow-hidden">
-                    <img src="/static/img/logo-app.png?v=20261225" alt="WN4K" class="w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 shrink-0">
+                    <img src="/static/img/logo-app.png?v=20261225b" alt="WN4K" class="w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 shrink-0">
                     <span class="font-black text-sm xs:text-base sm:text-lg tracking-tight text-gray-900 dark:text-white shrink-0">WN</span>
                     <span class="font-black text-sm xs:text-base sm:text-lg tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-brand-500 to-indigo-500 italic -ml-0.5 shrink-0">4K</span>
                     {% if is_pro %}
@@ -859,7 +859,7 @@
                         const item = s.NowPlayingItem || {}; const playState = s.PlayState || {}; const imgTargetId = item.PrimaryImageItemId || item.SeriesId || item.ParentId || s.ItemId || item.Id; const jumpId = item.Id || s.ItemId; const rawTitle = item.SeriesName ? `${item.SeriesName} - ${item.Name}` : (item.Name || '未知内容'); const safeTitleForUrl = encodeURIComponent(rawTitle); const imgUrl = `/api/proxy/smart_image?item_id=${imgTargetId}&type=Primary&name=${safeTitleForUrl}`;
                         let percentage = 0; let currentStr = "00:00"; let totalStr = "00:00";
                         if (item.RunTimeTicks && item.RunTimeTicks > 0) { percentage = Math.round((playState.PositionTicks / item.RunTimeTicks) * 100); currentStr = formatTicks(playState.PositionTicks); totalStr = formatTicks(item.RunTimeTicks); }
-                        html += `<div onclick="if(globalEmbyBaseUrl) window.open('${globalEmbyBaseUrl}/web/index.html#!/item?id=${jumpId}&serverId=${globalEmbyServerId}')" class="flex gap-3 p-3 hover:bg-gray-50/50 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer group"><div class="w-12 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 dark:bg-gray-800 relative shadow-sm border border-gray-200/50 dark:border-white/5"><img src="${imgUrl}" onerror="this.src='/static/img/favicon.png?v=20261225'" class="w-full h-full object-cover"></div><div class="flex flex-col justify-center flex-1 min-w-0"><div class="flex items-center justify-between mb-1.5"><span class="text-[11px] font-bold text-brand-500 truncate mr-2">${s.UserName || s.User || '未知'}</span><span class="text-[10px] font-mono text-gray-500 dark:text-gray-400 font-medium shrink-0 bg-gray-100 dark:bg-apple-hoverDark px-1.5 py-0.5 rounded shadow-sm border border-transparent dark:border-white/5">${currentStr} / ${totalStr}</span></div><h4 class="text-[13px] font-bold text-gray-800 dark:text-gray-200 truncate mb-2 group-hover:text-brand-500 transition-colors">${rawTitle}</h4><div class="flex items-center gap-2"><div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden shadow-inner"><div class="bg-brand-500 h-1.5 rounded-full transition-all duration-1000" style="width: ${percentage}%"></div></div></div></div></div>`;
+                        html += `<div onclick="if(globalEmbyBaseUrl) window.open('${globalEmbyBaseUrl}/web/index.html#!/item?id=${jumpId}&serverId=${globalEmbyServerId}')" class="flex gap-3 p-3 hover:bg-gray-50/50 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer group"><div class="w-12 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-gray-100 dark:bg-gray-800 relative shadow-sm border border-gray-200/50 dark:border-white/5"><img src="${imgUrl}" onerror="this.src='/static/img/favicon.png?v=20261225b'" class="w-full h-full object-cover"></div><div class="flex flex-col justify-center flex-1 min-w-0"><div class="flex items-center justify-between mb-1.5"><span class="text-[11px] font-bold text-brand-500 truncate mr-2">${s.UserName || s.User || '未知'}</span><span class="text-[10px] font-mono text-gray-500 dark:text-gray-400 font-medium shrink-0 bg-gray-100 dark:bg-apple-hoverDark px-1.5 py-0.5 rounded shadow-sm border border-transparent dark:border-white/5">${currentStr} / ${totalStr}</span></div><h4 class="text-[13px] font-bold text-gray-800 dark:text-gray-200 truncate mb-2 group-hover:text-brand-500 transition-colors">${rawTitle}</h4><div class="flex items-center gap-2"><div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden shadow-inner"><div class="bg-brand-500 h-1.5 rounded-full transition-all duration-1000" style="width: ${percentage}%"></div></div></div></div></div>`;
                     });
                     listContainer.innerHTML = html;
                 } else { badge.classList.add('hidden'); statusText.innerText = `空闲中`; listContainer.innerHTML = `<div class="py-12 text-center text-xs text-gray-400 font-medium"><i class="fa-solid fa-satellite text-3xl mb-3 opacity-20 block"></i>当前暂无播放</div>`; }

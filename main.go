@@ -78,6 +78,23 @@ func must(e error) {
 		log.Fatal(e)
 	}
 }
+
+// portalURL returns the EmbyHub user portal address. The built-in web UI has
+// been removed; "/" redirects here. Set PORTAL_URL explicitly (recommended),
+// otherwise derive port 10308 on the same host as the request.
+func portalURL(r *http.Request) string {
+	if v := strings.TrimSpace(os.Getenv("PORTAL_URL")); v != "" {
+		return v
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if host == "" {
+		return "/"
+	}
+	return "http://" + net.JoinHostPort(host, "10308") + "/"
+}
 func (a *App) init() {
 	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL ,hash TEXT NOT NULL,admin BIGINT NOT NULL DEFAULT 0,first_admin BIGINT NOT NULL DEFAULT 0,max_devices BIGINT NOT NULL DEFAULT 2);
@@ -419,9 +436,6 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	if a.filesRoute(w, r) {
-		return
-	}
 	p := embyPath(r.URL.Path)
 	l := strings.ToLower(p)
 	if strings.Contains(l, "/download") || strings.Contains(l, "/subtitles") || strings.HasPrefix(l, "/sync") {
@@ -478,44 +492,6 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "Resource not found")
 		return
 	}
-	if strings.HasPrefix(p, "/webplayer/") {
-		if r.Method != "GET" && r.Method != "HEAD" {
-			fail(w, 405, "GET or HEAD required")
-			return
-		}
-		if strings.Contains(p, "..") || strings.Contains(p, "\\") {
-			fail(w, 404, "Resource not found")
-			return
-		}
-		b, err := assets.ReadFile("web" + p)
-		if err != nil {
-			fail(w, 404, "Resource not found")
-			return
-		}
-		ct := "application/octet-stream"
-		switch strings.ToLower(filepath.Ext(p)) {
-		case ".js", ".mjs":
-			ct = "text/javascript; charset=utf-8"
-		case ".css":
-			ct = "text/css; charset=utf-8"
-		case ".wasm":
-			ct = "application/wasm"
-		case ".json":
-			ct = "application/json; charset=utf-8"
-		case ".svg":
-			ct = "image/svg+xml"
-		case ".woff2":
-			ct = "font/woff2"
-		case ".md", ".txt":
-			ct = "text/plain; charset=utf-8"
-		}
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		if r.Method == "GET" {
-			w.Write(b)
-		}
-		return
-	}
 	if l == "/web/manifest.json" && (r.Method == "GET" || r.Method == "HEAD") {
 		respond(w, M{"name": a.displayName(), "short_name": "Emby", "start_url": "index.html", "display": "standalone", "icons": []M{}})
 		return
@@ -525,12 +501,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p == "" || l == "/web" || l == "/web/index.html" || l == "/web/dashboard.html" || l == "/index.html" {
-		b, _ := assets.ReadFile("web/index.html")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(b)
+		http.Redirect(w, r, portalURL(r), http.StatusFound)
 		return
 	}
-	if l == "/member" || l == "/portal" || strings.HasPrefix(l, "/member/") {
+	if l == "/member" || l == "/portal" || strings.HasPrefix(l, "/member/") || l == "/files" || strings.HasPrefix(l, "/files/") || strings.HasPrefix(l, "/api/files") || strings.HasPrefix(l, "/webplayer") {
 		fail(w, 404, "Resource not found")
 		return
 	}

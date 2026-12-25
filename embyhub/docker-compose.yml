@@ -1,0 +1,52 @@
+# EmbyHub 常驻部署（门户 + 管理后台）
+# 用户端：http://服务器IP:10308/（社区 / 求片 / 公告 / 统计）
+# 管理端：http://服务器IP:10307/（系统设置 / 用户 / 求片审批 / 插件 / 审计）
+#
+# 使用前：
+#   1. cp .env.example .env && chmod 600 .env
+#   2. 填写 EMBY_API_KEY（woniu4k 后台 API 密钥）、SECRET_KEY、WEBHOOK_TOKEN
+#   3. docker compose up -d
+#
+# 网络：加入 woniu4k 的默认网络（woniu4k_default），从而可以直接访问
+# http://woniu4k:8097；woniu4k 的 WEBHOOK_URL 也可填 http://embyhub:10307/...。
+# 若 woniu4k 尚未部署，请先部署 woniu4k 再启动本编排。
+name: embyhub
+
+services:
+  embyhub:
+    image: abson2/embyhub:${IMAGE_TAG:-2.7}
+    container_name: embyhub
+    restart: unless-stopped
+    ports:
+      - "10307:10307"   # 管理端
+      - "10308:10308"   # 用户端
+    volumes:
+      - ./config:/workspace/config
+      - ./data:/workspace/data
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - EMBY_HOST=${EMBY_HOST:-http://woniu4k:8097}
+      - "FORWARDED_ALLOW_IPS=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      - AUTH_GATE_MODE=enforce
+      - WEBHOOK_ALLOW_QUERY_TOKEN=1
+    env_file:
+      - ./.env
+    networks:
+      - woniu4k_default
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10307/api/auth/settings', timeout=5)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  woniu4k_default:
+    external: true

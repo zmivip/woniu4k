@@ -2,10 +2,10 @@
 
 **woniu4k 是一个用 Go 编写的轻量级 Emby 兼容媒体服务器，主打免全库刮削、低内存占用、直连播放，以及 115 / 光鸭播放源与播放凭据管理。**
 
-- **不依赖 Emby 程序**：媒体扫描、条目索引、用户/权限、播放签名、302 跳转和管理后台全部由本程序自己实现；对外提供 Emby 兼容接口，Infuse 等 Emby 客户端可直接连接。
+- **不依赖 Emby 程序**：媒体扫描、条目索引、用户/权限、播放签名与 302 跳转全部由本程序自己实现；对外提供 Emby 兼容接口，Infuse 等 Emby 客户端可直接连接。门户与管理后台使用 [EmbyHub](https://github.com/Abson2/embyhub)。
 - **免全库刮削**：媒体库扫描入库后，配置 TMDB 即可按需加载海报墙、演员、剧情简介和剧集缩略图。
 - **大库也省内存**：Go 服务本身内存占用通常在 100 MB 以内（不含 PostgreSQL），实际随媒体库、配置和负载变化。
-- **直连播放**：播放时 302 重定向到媒体源由客户端直连，不做视频转码；内置 Web 播放器。
+- **直连播放**：播放时 302 重定向到媒体源由客户端直连，不做视频转码。
 - **播放源改写与播放凭据**：支持 115 / 光鸭适配器与授权桥，按绑定前缀限制普通用户可见媒体库。
 
 本仓库源码以 **MIT 协议**开源，见 [LICENSE](LICENSE)。
@@ -15,7 +15,6 @@
 ## 功能介绍
 
 - Emby 兼容接口，可连接常用 Emby 客户端
-- Web 媒体库、海报墙、影视详情与 Web 播放器
 - 媒体库全量扫描、增量刷新、定时扫描与目录管理
 - NFO、本地海报及媒体元数据读取，TMDB 元数据与刮削管理
 - 外挂字幕增强
@@ -23,10 +22,9 @@
 - 用户管理：创建/改名/改密、播放权限、设备数、禁用账号
 - 播放改写：`.strm` 中 115 / 光鸭链接改写为带 HMAC 签名的 `/s`、`/gy/s` 地址，经本地适配器换取 302 直连 CDN
 - 媒体库可见规则：普通用户只能看到名称以 `115-`（需绑定 115）或 `光鸭-`（需绑定光鸭）开头的媒体库；管理员不受限
-- 运维控制台后台：总览、媒体库、系统监控、播放中心、任务与日志、站点设置、用户管理、数据备份
-- 文件管理
+- 门户与管理后台由 EmbyHub 提供：用户端（社区/求片/公告/统计）`10308`、管理端 `10307`；woniu4k 的 `/` 自动 302 跳转到 EmbyHub 用户端
 - 实时日志与错误记录
-- Docker Compose 部署（4 容器）
+- Docker Compose 部署（woniu4k 4 容器 + EmbyHub 1 容器）
 
 ## 架构
 
@@ -34,10 +32,11 @@
 
 | 容器 | 作用 |
 | --- | --- |
-| `woniu4k` | Go 主服务，提供 Emby 兼容接口、Web 后台与播放签名，端口 `8097` |
+| `woniu4k` | Go 主服务，提供 Emby 兼容接口、管理 API 与播放签名，端口 `8097`（不含 Web 页面） |
 | `woniu4k-postgres` | PostgreSQL 17 数据库 |
 | `woniu4k-p115` | 115 播放适配器，监听主容器网络命名空间内的 `127.0.0.1:19410` |
 | `woniu4k-gy` | 光鸭播放适配器，监听 `127.0.0.1:19420` |
+| `embyhub` | 由 `embyhub/docker-compose.yml` 单独启动：门户（`10308`）与管理后台（`10307`），通过 Emby 兼容接口与 API Key 对接 `woniu4k:8097` |
 
 数据卷：`woniu4k_app-data`、`woniu4k_app-backups`、`woniu4k_postgres-data`、`woniu4k_media`（默认媒体卷）。`playback/` 目录以 bind mount 方式挂载密钥、凭据与适配器二进制。
 
@@ -49,7 +48,24 @@ cp .env.example .env && chmod 600 .env   # 填写 POSTGRES_PASSWORD / ADMIN_PASS
 docker compose pull && docker compose up -d
 ```
 
-`compose.yaml` 使用 `ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}`，服务器无需 Go / Node 环境；私有镜像需先 `docker login ghcr.io -u zmivip`。全新服务器从安装 Docker、准备 `playback/`、配置 `.env` 到启动验证的完整步骤见 [docs/docker-install.md](docs/docker-install.md)。
+`compose.yaml` 使用 `ghcr.io/zmivip/woniu4k:${IMAGE_TAG:-latest}`，服务器无需 Go 环境；私有镜像需先 `docker login ghcr.io -u zmivip`。全新服务器从安装 Docker、准备 `playback/`、配置 `.env` 到启动验证的完整步骤见 [docs/docker-install.md](docs/docker-install.md)。
+
+### 门户与管理后台（EmbyHub）
+
+woniu4k 不再内置 Web 页面，门户与管理后台由 EmbyHub 提供（独立编排，加入 `woniu4k_default` 网络）：
+
+```bash
+cd embyhub
+cp .env.example .env && chmod 600 .env   # 填写 EMBY_API_KEY / SECRET_KEY / WEBHOOK_TOKEN
+docker compose up -d
+```
+
+- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计）
+- 管理端：`http://服务器IP:10307/`
+- woniu4k 的 `http://服务器IP:8097/` 会 302 跳转到 `PORTAL_URL`（默认同主机 `:10308`）
+- 如需入库/播放事件通知，在 woniu4k 的 `.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`
+
+`EMBY_API_KEY` 可在 woniu4k 通过 `POST /admin/keys`（管理员令牌）创建，或设置 `BOOTSTRAP_API_KEY` 后重启。
 
 ## 从源码部署
 
@@ -60,7 +76,7 @@ chmod 600 .env
 docker compose -f compose.source.yaml up -d --build
 ```
 
-访问 `http://服务器IP:8097`，用户名 `admin`，密码为 `.env` 中的 `ADMIN_PASSWORD`（仅首次初始化时生效）。
+`http://服务器IP:8097` 仅提供 Emby 兼容接口与播放 302 重定向，访问 `/` 会跳转到 EmbyHub 用户端（见上节）。管理员账号 `admin` 的初始密码为 `.env` 中的 `ADMIN_PASSWORD`（仅首次初始化时生效）。
 
 > 播放改写与播放凭据需要 `playback/` 目录下的适配器二进制与密钥（`playback/bin/playback`、`playback/state/secret.key`、`playback/shared/*.key` 等）。该目录被 `.gitignore` 排除，不在仓库中，请按 [docs/playback-member.md](docs/playback-member.md) 准备后再启用。
 
@@ -76,7 +92,7 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 
 ### 使用提示
 
-- **管理员账号不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户，请用普通用户账号登录主站播放。
+- **管理员账号不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户，请用普通用户账号登录 Emby 客户端播放。
 - **媒体库命名**：普通用户只能看到 `115-` 或 `光鸭-` 前缀的媒体库，建库时请按此命名（例如 `115-电影`）。
 - **凭据文件**：115 Cookie 与光鸭凭据按适配器格式保存在 `playback/` 目录（见 [docs/playback-member.md](docs/playback-member.md)），不再提供 `/member` 自助绑定页面。
 - **仅 302 直连播放**：不支持视频转码或 HLS，客户端/播放器请使用直接播放。
@@ -93,6 +109,7 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 | `APP_DATA_PATH` / `APP_BACKUP_PATH` | 应用数据与备份目录或卷 | `app-data` / `app-backups` 卷 |
 | `MEDIA_ROOTS` | 容器内允许访问的媒体根目录 | `/media` |
 | `PUBLIC_URL` | 站点公网地址（可选） | 空 |
+| `PORTAL_URL` | `/` 跳转的 EmbyHub 用户端地址（留空按请求主机名 + `:10308` 推导） | 空 |
 | `PLAYBACK_REWRITE` | 启用播放链接改写 | 空（关闭） |
 | `PUBLIC_STREAM_BASE` | 签名播放地址的公网入口 | 空 |
 | `WEBHOOK_URL` | 出站 Webhook 地址（EmbyHub 等），留空关闭 | 空 |
@@ -103,10 +120,10 @@ PUBLIC_STREAM_BASE=http://你的服务器IP:8097
 ## 目录结构
 
 - `main.go`、`browsing.go`、`scanner.go`、`compat.go`、`playback_front.go`、`member.go`、`member_policy.go`、`admin_ops.go` 等：Go 后端源码
-- `web/`：内置页面（后台 `index.html`、Web 播放器 `webplayer/`）
-- `file-ui/`：文件管理前端（Vue + Vite）源码
+- `web/strings/`：Emby 客户端多语言字符串（嵌入二进制，供 Emby 客户端兼容接口使用）
+- `embyhub/`：EmbyHub 门户/管理后台部署编排（`docker-compose.yml`、`.env.example`）
 - `playback/`：播放适配器二进制、密钥与播放凭据（本地运行数据，不入库）
-- `docs/`：播放/播放凭据、运维控制台、Emby 接口文档
+- `docs/`：部署、播放/播放凭据、后台接口、Emby 接口文档
 
 ## 开源与授权
 

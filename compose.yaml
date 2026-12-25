@@ -6,7 +6,9 @@
 #   2. 启用播放改写/播放凭据前，按 docs/playback-member.md 准备 ./playback/ 目录与密钥
 #   3. 私有镜像需先登录：docker login ghcr.io -u zmivip
 #   4. docker compose pull && docker compose up -d
-#   5. 访问 http://服务器IP:8097，用户名 admin，密码为 .env 中的 ADMIN_PASSWORD（仅首次初始化生效）
+#   5. woniu4k 仅提供 Emby 兼容 API 与播放 302 重定向；门户与管理后台由 EmbyHub 提供
+#      （见 embyhub/docker-compose.yml，用户端 10308、管理端 10307），
+#      woniu4k 的 "/" 会 302 跳转到 PORTAL_URL（默认同主机 10308）。
 #
 # 项目名、容器名与数据卷均为 woniu4k，与 compose.source.yaml 一致，可共用数据卷。
 name: woniu4k
@@ -25,12 +27,12 @@ services:
       DATABASE_URL: postgres://emby:${POSTGRES_PASSWORD:?请在 .env 设置 POSTGRES_PASSWORD}@postgres:5432/emby?sslmode=disable
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 设置 ADMIN_PASSWORD，至少 12 个字符}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PORTAL_URL: ${PORTAL_URL:-}
       BOOTSTRAP_API_KEY: ${BOOTSTRAP_API_KEY:-}
       XIAOYA_USERNAME: ${XIAOYA_USERNAME:-dav}
       XIAOYA_PASSWORD: ${XIAOYA_PASSWORD:-}
       WONIU4K_INSTANCE_ID: ${WONIU4K_INSTANCE_ID:-}
       MEDIA_INFO_ROOT: /app/data
-      FILE_MANAGER_ROOT: /media
       MEDIA_ROOTS: ${MEDIA_ROOTS:-/media}
       # 播放改写与播放凭据（PLAYBACK_REWRITE=1 启用改写；留空关闭链接改写）
       # p115 / gy 适配器与 woniu4k 共用网络命名空间（127.0.0.1:19410/19420），

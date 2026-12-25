@@ -126,9 +126,9 @@ emby.example.com:8443 {
 
 ### 账号管理
 
-- 账号由管理员在后台“用户”页或通过 Emby 兼容接口创建/修改：`POST /admin/users`、`PUT /admin/users`、`POST /Users/New`、`PUT /Users/{id}/Policy`、`POST /admin/user-identity` 等。
+- 账号由管理员通过 Emby 兼容接口或管理接口创建/修改：`POST /admin/users`、`PUT /admin/users`、`POST /Users/New`、`PUT /Users/{id}/Policy`、`POST /admin/user-identity` 等（内置后台页面已移除，门户与管理后台由 EmbyHub 提供）。
 - 已移除旧会员中心相关路由：`/member`、`/portal`、`/member/*`、`/admin/members/unbind`、`/admin/members/settings` 均返回 404；`/admin/users` 不再返回 `Member` 字段，`/admin/site` 不再包含注册开关。
-- 禁用账号：后台“修改用户权限”勾选“禁用账号”或调用 `PUT /Users/{id}/Policy` 设置 `IsDisabled=true`（内部写入 `member_profile.disabled`）。禁用后立即撤销该用户的 token 与播放记录，登录、鉴权、播放授权与库可见性全部被拒绝；取消禁用后恢复。
+- 禁用账号：调用 `PUT /admin/users` 或 `PUT /Users/{id}/Policy` 设置 `Disabled`/`IsDisabled=true`（内部写入 `member_profile.disabled`）。禁用后立即撤销该用户的 token 与播放记录，登录、鉴权、播放授权与库可见性全部被拒绝；取消禁用后恢复。
 - 管理员、首位管理员与 API key 不受播放与库可见性限制。
 
 ### 凭据文件
@@ -159,9 +159,9 @@ emby.example.com:8443 {
 
 ### 后台与运维接口
 
-- 后台“用户”页显示禁用状态与播放权限，行菜单可修改用户名/密码、修改用户权限（含禁用开关）与删除用户。
-- 概览页“播放改写 / 播放适配器”展示 `GET /admin/status` 的 `PlaybackRewrite`：`Enabled`、`PublicStreamBase`、适配器 `Configured/Healthy` 等；`/health` 在启用时附带 `playback` 状态。
-- 后台“运维控制台”包含系统监控、播放中心、任务与日志、站点设置四页及 `/admin/system`、`/admin/playback`、`/admin/tasks`、`GET/PUT /admin/site` 接口，详见 [ops-console.md](ops-console.md)。
+- 用户禁用状态与播放权限通过 `/admin/users`、`PUT /Users/{id}/Policy` 读写；内置后台页面已移除，门户与管理后台由 EmbyHub 提供。
+- 播放改写 / 播放适配器状态由 `GET /admin/status` 的 `PlaybackRewrite` 返回：`Enabled`、`PublicStreamBase`、适配器 `Configured/Healthy` 等；`/health` 在启用时附带 `playback` 状态。
+- 系统监控、播放中心、任务与日志、站点设置接口为 `/admin/system`、`/admin/playback`、`/admin/tasks`、`GET/PUT /admin/site`，详见 [ops-console.md](ops-console.md)。
 
 ### EmbyHub 兼容接口
 

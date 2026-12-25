@@ -7,8 +7,6 @@ backups/
 media/
 .cache/
 node_modules/
-file-ui/node_modules/
-web/files/
 dist/
 *.key
 *.key.*
@@ -46,3 +44,6 @@ postgres-data/
 
 # Local playback member deployment data (keys, bindings, cookies, adapter binary)
 playback/
+
+# EmbyHub local runtime data
+embyhub/config/

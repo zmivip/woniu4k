@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2026-12-24 — 移除内置门户/后台页面，改用 EmbyHub
+
+- 删除内置 Web 门户与管理后台：移除 `web/index.html`（含内嵌 `gp-player`）、`web/webplayer/`、`file-ui/` 及构建产物，删除 `files.go`、`files_web.go`。
+- 路由调整：`/`、`/web`、`/web/index.html`、`/web/dashboard.html`、`/index.html` 改为 302 跳转到 `PORTAL_URL`（默认同主机 `:10308`）；`/files`、`/files/*`、`/api/files*`、`/webplayer/*` 返回 404；保留 `/web/strings/*`、`/web/manifest.json` 供 Emby 客户端兼容。
+- 保留全部 Emby 兼容 API、播放 302 重定向、播放改写/凭据授权桥与 `/admin/*` JSON 管理接口。
+- 新增 `embyhub/` 部署编排（`abson2/embyhub:2.7`，端口 `10307` 管理端 / `10308` 用户端，加入 `woniu4k_default` 网络对接 `http://woniu4k:8097`）。
+- `Dockerfile` 移除 Node 前端构建阶段与 `FILE_MANAGER_ROOT`；CI 移除 file-ui 构建步骤；更新 compose、`.env.example`、README、ENV_GUIDE 与 docs。
+
 ## 2026-12-24 — 移除旧会员中心，补齐 EmbyHub 统计接口
 
 - 删除旧会员中心：`/member`、`/portal`、`/member/*`、`/admin/members/*` 路由与 `web/member.html` 页面，移除自助注册、115/光鸭绑定与上游会员状态查询；`/admin/users` 不再返回 `Member` 字段，`/admin/site` 不再包含注册开关。

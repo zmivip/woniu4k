@@ -1,9 +1,9 @@
 # Docker 安装与部署指南
 
-本文说明如何在一台全新的 Linux 服务器上用 Docker 部署 woniu4k：从安装 Docker 引擎，到拉取 `ghcr.io/zmivip/woniu4k` 镜像、配置 `.env`、启动 4 个容器并完成首次使用。
+本文说明如何在一台全新的 Linux 服务器上用 Docker 部署 woniu4k：从安装 Docker 引擎，到拉取 `ghcr.io/zmivip/woniu4k` 镜像、配置 `.env`、启动 4 个容器，并部署 EmbyHub 门户与管理后台，完成首次使用。
 
 > 两种部署方式：
-> - **镜像部署（本文，推荐）**：使用 `compose.yaml`，直接拉取 GHCR 预构建镜像，服务器无需 Go / Node 环境。
+> - **镜像部署（本文，推荐）**：使用 `compose.yaml`，直接拉取 GHCR 预构建镜像，服务器无需 Go 环境。
 > - **源码部署**：使用 `compose.source.yaml`，本地 `docker compose -f compose.source.yaml up -d --build` 构建镜像，见 [README](../README.md#从源码部署)。
 >
 > 两者项目名、容器名、数据卷完全相同，可以共用数据目录；`compose.yaml` 通过 `IMAGE_TAG` 指定镜像版本（默认 `latest`）。
@@ -14,7 +14,7 @@
 - Docker Engine 24+ 与 Docker Compose v2（`docker compose` 插件）
 - 内存 ≥ 1 GB（建议 2 GB；程序本体常驻约 100 MB，PostgreSQL 另计）
 - 磁盘：镜像约 1 GB（压缩后更小），另留媒体与备份空间
-- 放行端口：`8097/tcp`（可用 `HTTP_PORT` 修改）
+- 放行端口：`8097/tcp`（woniu4k，可用 `HTTP_PORT` 修改）、`10307/tcp`（EmbyHub 管理端）、`10308/tcp`（EmbyHub 用户端）
 - 能访问 `ghcr.io`（拉取镜像）和 Docker Hub / 镜像源（拉取 `postgres:17-bookworm`）
 
 ## 2. 安装 Docker
@@ -145,8 +145,9 @@ PUBLIC_STREAM_BASE=http://服务器公网IP:8097
 | `MEDIA_PATH` | 媒体目录，默认 `media` 数据卷；设为宿主机路径即可（如 `MEDIA_PATH=/data/media`，compose 会挂载到容器 `/media`） |
 | `PLAYBACK_REWRITE` | `1` 启用 STRM 链接改写；留空关闭 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的 woniu4k 地址（`http://IP:8097` 或 `https://域名`），签名播放地址基于它生成 |
-| `WEBHOOK_URL` | 可选：出站 Webhook 地址，如 `http://127.0.0.1:10307/api/v1/webhook?token=xxx`；留空关闭 |
+| `WEBHOOK_URL` | 可选：出站 Webhook 地址，同网络下可填 `http://embyhub:10307/api/v1/webhook?token=xxx`；留空关闭 |
 | `WEBHOOK_TOKEN` | 可选：同时以 `X-Webhook-Token` 请求头发送 |
+| `PORTAL_URL` | 可选：`/` 跳转的 EmbyHub 用户端地址，如 `http://服务器IP:10308/`；留空按请求主机名 + `:10308` 推导 |
 | `IMAGE_TAG` | 固定镜像版本，如 `2026.12.24-180320`；默认 `latest` |
 
 完整变量说明见 [ENV_GUIDE.md](../ENV_GUIDE.md)。
@@ -196,17 +197,37 @@ docker compose exec woniu4k sh -c \
 # 期望：{"ok":true}
 ```
 
-浏览器访问 `http://服务器IP:8097`：
+浏览器访问 `http://服务器IP:8097` 会 302 跳转到 EmbyHub 用户端（默认 `http://服务器IP:10308/`，可用 `PORTAL_URL` 指定）。woniu4k 自身不再内置 Web 页面，仅提供 Emby 兼容 API、管理 API 与播放 302 重定向；`/files/`、`/webplayer/` 等内置页面路径返回 404。
 
-- 管理员：用户名 `admin`，密码为 `.env` 中的 `ADMIN_PASSWORD`
-- 文件管理：`http://服务器IP:8097/files/`
+### 部署 EmbyHub（门户与管理后台）
+
+```bash
+cd /opt/woniu4k/embyhub
+cp .env.example .env && chmod 600 .env
+```
+
+填写 `.env`：
+
+- `EMBY_HOST=http://woniu4k:8097`（已在 compose 中默认）
+- `EMBY_API_KEY=`：woniu4k 的 API 密钥（用管理员令牌 `POST /admin/keys` 创建，或设置 `BOOTSTRAP_API_KEY`）
+- `SECRET_KEY=`：`openssl rand -hex 32`
+- `WEBHOOK_TOKEN=`：`openssl rand -hex 16`
+
+```bash
+docker compose up -d
+docker compose ps        # embyhub 应为 running / healthy
+```
+
+- 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计）
+- 管理端：`http://服务器IP:10307/`
+- 事件通知（可选）：在 `/opt/woniu4k/.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`，再 `docker compose up -d` 重建 woniu4k
 
 ## 8. 首次使用要点
 
-1. **建媒体库**：在后台「媒体库」添加目录（容器内 `/media/...`），扫描入库。普通用户可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
-2. **管理员不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户。请用普通用户账号登录主站播放。
+1. **建媒体库**：通过管理员令牌调用 `POST /admin/libraries` 等管理接口添加目录（容器内 `/media/...`），扫描入库。普通用户可见库规则要求库名以 `115-`（绑定 115 后可见）或 `光鸭-`（绑定光鸭后可见）开头，例如 `115-电影`；管理员不受限。
+2. **管理员不能播放**：播放只放行非管理员、未被禁用且已绑定有效凭据的普通用户。请用普通用户账号登录 Emby 客户端播放。
 3. **播放凭据**：115 Cookie（含 `UID`/`CID`/`SEID`）与光鸭凭据按适配器格式放在 `playback/` 目录，详见 [playback-member.md](playback-member.md)；旧会员中心 `/member` 已下线。
-4. **播放方式**：仅 302 直连媒体源，不做转码 / HLS，客户端或内置 Web 播放器请使用直接播放。
+4. **播放方式**：仅 302 直连媒体源，不做转码 / HLS，请使用客户端直接播放。
 5. **公网访问**：直接用 `IP:8097` 是明文 HTTP；如用域名，建议在前面加 HTTPS 反代，并把 `PUBLIC_STREAM_BASE` 设为 `https://你的域名`（反代需覆盖整个站点，至少 `/s`、`/gy/s` 与 Emby 接口）。
 
 ## 9. 升级与回滚
@@ -218,14 +239,14 @@ docker compose up -d
 ```
 
 - 默认跟踪 `latest`；生产环境建议在 `.env` 中固定 `IMAGE_TAG=<版本标签>`（GHCR 每次构建会生成 `YYYY.MM.DD-HHmmss` 与 `sha-<短提交>` 标签）。
-- 升级前可先在后台做一次数据备份，或备份 `woniu4k_postgres-data` 卷与 `playback/` 目录。
+- 升级前可先调用 `POST /admin/backup` 做一次数据备份，或备份 `woniu4k_postgres-data` 卷与 `playback/` 目录。
 - 回滚：把 `IMAGE_TAG` 改回旧标签，再 `docker compose up -d`。
 
 ## 10. 备份、迁移与卸载
 
 - 数据卷：`woniu4k_app-data`（应用数据）、`woniu4k_app-backups`（备份）、`woniu4k_postgres-data`（数据库）、`woniu4k_media`（默认媒体卷）；以及部署目录下的 `playback/`（密钥与播放凭据）。
 - 停止服务（保留数据）：`docker compose down`。**不要**加 `-v`，否则会删除数据卷。
-- 迁移服务器：复制部署目录（含 `.env`、`playback/`）并导出数据卷，或使用后台的数据备份功能恢复。
+- 迁移服务器：复制部署目录（含 `.env`、`playback/`、`embyhub/.env`、`embyhub/config/`、`embyhub/data/`）并导出数据卷，或使用 `/admin/backup` 备份恢复。
 
 ## 11. 常见问题
 
@@ -245,4 +266,4 @@ docker compose up -d
 - [README](../README.md)：功能、架构与源码部署
 - [ENV_GUIDE.md](../ENV_GUIDE.md)：环境变量逐项说明
 - [playback-member.md](playback-member.md)：播放改写、适配器与播放凭据
-- [ops-console.md](ops-console.md)：运维控制台与后台接口
+- [ops-console.md](ops-console.md)：后台管理接口（`/admin/*`）说明

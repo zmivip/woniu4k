@@ -221,6 +221,7 @@ docker compose ps        # embyhub 应为 running / healthy
 - 用户端：`http://服务器IP:10308/`（社区 / 求片 / 公告 / 统计）
 - 管理端：`http://服务器IP:10307/`（用 woniu4k 管理员账号密码登录）
 - 首次登录管理端后，在「系统设置 → 对外服务门户」填写 `EMBY 公网地址`（`http://服务器IP:8097`）与 `用户社区公网地址`（`http://服务器IP:10308`），否则用户端「访问节点」会显示容器内地址 `http://woniu4k:8097`
+- 首次登录管理端后，在「系统设置 → 数据获取引擎」选择 **API 穿透**（`playback_data_mode=api`）：woniu4k 的播放记录存在 Postgres，没有挂载 `PlaybackReporting.db`，保持默认的「直读挂载库」会导致播放历史 / 排行 / 仪表盘统计读不到真实数据
 - 事件通知（可选）：在 `/opt/woniu4k/.env` 设置 `WEBHOOK_URL=http://embyhub:10307/api/v1/webhook?token=<WEBHOOK_TOKEN>`，再 `docker compose up -d` 重建 woniu4k
 
 ## 8. 首次使用要点

@@ -4,9 +4,8 @@
 # 快速开始（完整步骤见 docs/docker-install.md）：
 #   1. cp .env.example .env && chmod 600 .env，填写 POSTGRES_PASSWORD / ADMIN_PASSWORD 等
 #   2. 启用播放改写/播放凭据前，按 docs/playback-member.md 准备 ./playback/ 目录与密钥
-#   3. 私有镜像需先登录：docker login ghcr.io -u zmivip
-#   4. docker compose pull && docker compose up -d
-#   5. woniu4k 仅提供 Emby 兼容 API 与播放 302 重定向；门户与管理后台由 EmbyHub 提供
+#   3. docker compose pull && docker compose up -d（GHCR 为公开包，无需 docker login）
+#   4. woniu4k 仅提供 Emby 兼容 API 与播放 302 重定向；门户与管理后台由 EmbyHub 提供
 #      （见 embyhub/docker-compose.yml，用户端 10308、管理端 10307），
 #      woniu4k 的 "/" 会 302 跳转到 PORTAL_URL（默认同主机 10308）。
 #

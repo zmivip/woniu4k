@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-12-25 — 文档重构与播放适配器源码入库
+
+- 文档分层重写：`README.md` 精简为项目概览、快速开始与文档导航；新增 `docs/domain.md`（绑定域名：Caddy / 宝塔）与 `docs/source-deploy.md`（源码部署与二进制编译）；重写 `docs/docker-install.md`、`docs/playback-member.md`、`docs/ops-console.md` 与 `ENV_GUIDE.md`；删除过时的占位文件 `docs/emby-api.md`、`VALIDATION.md`。
+- 收录播放适配器完整源码 `go-playback/`（18 个 Go 文件 + `go.mod`/`go.sum`，Go 1.27），并补充 `playback/bin/playback` 二进制与双架构交叉编译说明。
+- 同步更新 `compose.yaml` 头部说明（GHCR 公开镜像无需登录）。
+
 ## 2026-12-24 — 移除内置门户/后台页面，改用 EmbyHub
 
 - 删除内置 Web 门户与管理后台：移除 `web/index.html`（含内嵌 `gp-player`）、`web/webplayer/`、`file-ui/` 及构建产物，删除 `files.go`、`files_web.go`。

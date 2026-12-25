@@ -35,6 +35,7 @@ CB_UNBIND115 = "ub_menu_unbind115"
 CB_UNBINDGY = "ub_menu_unbindgy"
 CB_UNBIND115_YES = "ub_unbind115_yes"
 CB_UNBINDGY_YES = "ub_unbindgy_yes"
+CB_MY_REQUESTS = "ub_menu_myrequests"
 
 _PROVIDERS = {
     "115": {
@@ -693,21 +694,42 @@ def install_bot_hooks() -> None:
             def main_menu_keyboard(binding=None, _original=original_menu):
                 keyboard = _original(binding)
                 try:
-                    if binding and isinstance(keyboard, dict):
+                    if isinstance(keyboard, dict):
                         rows = keyboard.get("inline_keyboard")
-                        if isinstance(rows, list) and not any(
-                            isinstance(row, list)
-                            and any(
-                                isinstance(button, dict)
-                                and button.get("callback_data") == CB_PANEL
-                                for button in row
-                            )
-                            for row in rows
-                        ):
-                            index = 0
-                            for extra in _menu_rows():
-                                rows.insert(index, [dict(button) for button in extra])
-                                index += 1
+                        if isinstance(rows, list):
+                            # Remove the 「📋 我的求片」 entry from the main menu (button only).
+                            cleaned = []
+                            for row in rows:
+                                if isinstance(row, list):
+                                    row = [
+                                        button
+                                        for button in row
+                                        if not (
+                                            isinstance(button, dict)
+                                            and (
+                                                button.get("callback_data") == CB_MY_REQUESTS
+                                                or "我的求片" in str(button.get("text") or "")
+                                            )
+                                        )
+                                    ]
+                                    if not row:
+                                        continue
+                                cleaned.append(row)
+                            rows = cleaned
+                            keyboard["inline_keyboard"] = rows
+                            if binding and not any(
+                                isinstance(row, list)
+                                and any(
+                                    isinstance(button, dict)
+                                    and button.get("callback_data") == CB_PANEL
+                                    for button in row
+                                )
+                                for row in rows
+                            ):
+                                index = 0
+                                for extra in _menu_rows():
+                                    rows.insert(index, [dict(button) for button in extra])
+                                    index += 1
                 except Exception:
                     pass
                 return keyboard

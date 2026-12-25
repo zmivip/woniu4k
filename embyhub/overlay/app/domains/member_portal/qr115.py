@@ -7,6 +7,7 @@ import secrets
 import time
 
 import qrcode
+import requests
 
 from app.domains.member_portal import providers
 from app.domains.member_portal.storage import MemberStore
@@ -116,16 +117,21 @@ def poll_qr(root, member, user_id, token):
         return "authorized", _open(token, state["cookie_enc"])
     if state["next"] > time.time():
         return "pending", None
-    state["next"] = time.time() + 3
+    state["next"] = time.time() + 2
     _save(root, member, state)
     data = state["data"]
-    response = providers.requests.get(
-        "https://qrcodeapi.115.com/get/status/",
-        params={k: data[k] for k in ("uid", "time", "sign")},
-        headers={"User-Agent": providers.UA},
-        timeout=12,
-        allow_redirects=False,
-    )
+    try:
+        # 115 get/status long-polls (~30s) and answers with empty data when the
+        # QR state has not changed; a read timeout simply means "still pending".
+        response = providers.requests.get(
+            "https://qrcodeapi.115.com/get/status/",
+            params={k: data[k] for k in ("uid", "time", "sign")},
+            headers={"User-Agent": providers.UA},
+            timeout=5,
+            allow_redirects=False,
+        )
+    except requests.exceptions.Timeout:
+        return "pending", None
     response.raise_for_status()
     status = (response.json().get("data") or {}).get("status")
     if status in (-1, -2):

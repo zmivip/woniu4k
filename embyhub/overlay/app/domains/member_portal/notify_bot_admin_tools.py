@@ -365,11 +365,12 @@ def _render_users(bot, cid, mid, page=0) -> None:
     ]
     for member in chunk:
         name = _e(member["name"])
-        expire = "永久有效" if not member["expire"] else _expire_text(member["expire"])
-        status = _remaining_text(member["expire"])
         disabled = " · ⛔ 已禁用" if member["disabled"] else ""
         lines.append(f"👤 <b>{name}</b>{disabled}")
-        lines.append(f"   📅 到期：{expire} · {status}")
+        if member["expire"]:
+            lines.append(f"   📅 到期：{_expire_text(member['expire'])} · {_remaining_text(member['expire'])}")
+        else:
+            lines.append("   📅 到期：♾️ 永久有效")
 
     markup = _page_keyboard("users", page, total_pages)
     text = "\n".join(lines)
@@ -774,7 +775,7 @@ def _handle_gen_input(bot, cid, raw) -> bool:
 
 
 def _handle_add_code(bot, cid, raw) -> bool:
-    code = raw.strip()
+    code = raw.strip().lower()
     try:
         row = _get_code_row(code)
     except Exception as exc:

@@ -25,6 +25,12 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
 
 首次构建需联网下载依赖（`GOPROXY` 默认 `https://proxy.golang.org,direct`，国内可设 `GOPROXY=https://goproxy.cn,direct`）。仓库根目录的 `Dockerfile` 只构建主服务 `woniu4k`，不编译本目录；部署时直接把 `playback/bin/playback` bind mount 到 sidecar 容器。已在 Go 1.27.0 下验证 `linux/amd64` 与 `linux/arm64` 交叉编译均可通过（`-ldflags "-s -w"` 为可选裁剪，不加也可正常运行）。
 
+单元测试（不需要数据库）：
+
+```bash
+cd go-playback && go test -count=1 ./...
+```
+
 ## 运行模式（`SERVICE_MODE`）
 
 同一个二进制按 `SERVICE_MODE` 启动为不同 sidecar，监听 `LISTEN_ADDR`（默认 `127.0.0.1:19200`），统一提供 `/healthz`：

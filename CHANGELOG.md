@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-12-26 — 修复公开审计 CI、补充适配器单测
+
+- 修复 `scripts/check-public.py` 误报：将协议白名单地址、测试夹具 IP、115Browser UA 版本号等加入带原因的显式允许清单，并放行仅读取凭据的 `admin_credentials.py`，审计结果由 10 条降为 0 条。
+- CI（`publish.yml`）新增 `go vet ./...` 步骤与 `go-playback` 独立模块单测步骤。
+- 新增 `go-playback/gy_front_test.go`：覆盖 `isGYURL` 白名单判定、光鸭签名改写（`sig`/`exp`/`play`）、`/s/episode<id>.mkv` 载体与未知分享拒绝。
+
 ## 2026-12-25 — 文档重构与播放适配器源码入库
 
 - 文档分层重写：`README.md` 精简为项目概览、快速开始与文档导航；新增 `docs/domain.md`（绑定域名：Caddy / 宝塔）与 `docs/source-deploy.md`（源码部署与二进制编译）；重写 `docs/docker-install.md`、`docs/playback-member.md`、`docs/ops-console.md` 与 `ENV_GUIDE.md`；删除过时的占位文件 `docs/emby-api.md`、`VALIDATION.md`。

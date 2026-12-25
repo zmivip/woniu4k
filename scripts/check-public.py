@@ -16,11 +16,33 @@ patterns = [
     re.compile(r'-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----'),
     re.compile(r'https?://[^\s/@]+:[^\s/@]+@'),
 ]
+
+# Tracked files whose names contain "credentials" but only read/replace credentials.
+ALLOWED_CREDENTIAL_NAMED = {
+    'embyhub/overlay/app/domains/member_portal/admin_credentials.py',
+}
+
+# Intentional public IP literals: protocol whitelist hosts, test fixtures, UA/version strings.
+ALLOWED_IP_LITERALS = {
+    ('admin_ops_test.go', '4.8.0.80'): 'Emby version string in test fixture',
+    ('emby_stats_test.go', '1.2.3.4'): 'test fixture client IP',
+    ('emby_stats_test.go', '5.6.7.8'): 'test fixture client IP',
+    ('embyhub/overlay/app/domains/member_portal/provider_membership.py', '35.6.0.3'): '115Browser UA version',
+    ('embyhub/overlay/app/domains/member_portal/providers.py', '35.6.0.3'): '115Browser UA version',
+    ('docs/playback-member.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented)',
+    ('go-playback/README.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented)',
+    ('go-playback/gy_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
+    ('playback_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
+    ('playback_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
+}
+
 for name in filter(None, files):
     p = root / name
     if not p.is_file():
         continue
-    if (p.name.startswith('.env') and p.name != '.env.example') or p.name.endswith('.env') or 'credentials' in p.name.lower() or '.key.' in p.name or any(
+    if (p.name.startswith('.env') and p.name != '.env.example') or p.name.endswith('.env') or (
+        'credentials' in p.name.lower() and name not in ALLOWED_CREDENTIAL_NAMED
+    ) or '.key.' in p.name or any(
         part in {'secrets', 'data', 'backups', 'node_modules', '.cache'} for part in p.parts
     ) or p.suffix in {'.key', '.pem', '.crt', '.p12', '.pfx', '.dump', '.db', '.log', '.bak', '.zip', '.gz'}:
         problems.append((name, 'excluded file type/path'))
@@ -29,12 +51,14 @@ for name in filter(None, files):
         if pattern.search(content):
             problems.append((name, 'possible credential'))
     ip_content = re.sub(r'"Version":\s*"[0-9.]+"', '"Version":""', content)
+    if name == 'scripts/check-public.py':
+        continue  # the allowlist above intentionally contains these literals
     for value in ip_pattern.findall(ip_content):
         try:
             address = ipaddress.ip_address(value)
         except ValueError:
             continue
-        if address.is_global:
+        if address.is_global and (name, value) not in ALLOWED_IP_LITERALS:
             problems.append((name, 'public IP literal'))
 for name, reason in sorted(set(problems)):
     print(f'{name}: {reason}')

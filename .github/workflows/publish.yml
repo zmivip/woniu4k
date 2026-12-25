@@ -47,7 +47,20 @@ jobs:
       - name: Prepare media fixtures directory
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" -m 0755 /media
 
+      - name: Run go vet
+        run: go vet ./...
+
       - name: Run Go tests
         run: go test -count=1 -timeout=15m ./...
         env:
           TEST_DATABASE_URL: postgres://emby:ci-test-password@localhost:5432/emby_test?sslmode=disable
+
+      - name: Set up Go for playback adapter
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go-playback/go.mod
+          cache-dependency-path: go-playback/go.sum
+
+      - name: Run playback adapter tests
+        working-directory: go-playback
+        run: go test -count=1 ./...

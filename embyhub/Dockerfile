@@ -40,10 +40,8 @@ RUN rm -f /workspace/app/bootstrap/routes.pyc \
     grep -q 'ProviderBindings' /workspace/app/domains/users/manage_list_router.py && \
     grep -q '/api/manage/users/ck' /workspace/app/domains/users/manage_list_router.py && \
     grep -q 'user-ck-modal' /workspace/templates/users.html && \
-    test -f /workspace/app/domains/member_portal/tg_bind.py && \
-    test -f /workspace/templates/tgbind.html && \
-    grep -q 'tg_bind.router' /workspace/app/bootstrap/routes.py && \
-    grep -q 'tg_bind.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
+    test -f /workspace/app/domains/member_portal/netdisk_bind.py && \
+    grep -q 'netdisk_bind.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     echo "member portal overlay verified"
 
 # WN4K 品牌：管理员后台（10307）与邀请注册页；用户社区门户（request*.html）保持原样

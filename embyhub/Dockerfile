@@ -44,6 +44,8 @@ RUN rm -f /workspace/app/bootstrap/routes.pyc \
     grep -q 'netdisk_bind.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     test -f /workspace/app/domains/member_portal/welcome_status.py && \
     grep -q 'welcome_status.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
+    test -f /workspace/app/domains/member_portal/notify_bot_hooks.py && \
+    grep -q 'notify_bot_hooks.install_bot_hooks' /workspace/app/bootstrap/routes.py && \
     echo "member portal overlay verified"
 
 # WN4K 品牌：管理员后台（10307）与邀请注册页；用户社区门户（request*.html）保持原样

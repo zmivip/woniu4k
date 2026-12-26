@@ -251,6 +251,81 @@ docker compose up -d
 - 停止服务（保留数据）：`docker compose down`。**不要**加 `-v`，否则会删除数据卷。
 - 迁移服务器：复制部署目录（含 `.env`、`playback/`、`embyhub/.env`、`embyhub/config/`、`embyhub/data/`）并导出数据卷；若需保留现有会员的网盘绑定，必须完整复制 `playback/state/` 与 `playback/shared/` 下的密钥和凭据文件（仅换服务器且重新绑定则无需复制）。
 
+### 10.1 数据库备份
+
+运行镜像自带 PostgreSQL 17 客户端（`pg_dump` / `pg_restore` / `psql`），备份文件写入 `/app/backups`（即 `woniu4k_app-backups` 卷，容器内见 `/admin/tasks` 的 `BackupDir` 与最近 14 个文件）：
+
+- 触发一次备份：调用 `POST /admin/backup`（管理员 Token），或手动执行：
+
+```bash
+docker exec woniu4k sh -c 'pg_dump --format=custom --no-owner --no-acl "$DATABASE_URL" > /app/backups/manual-$(date -u +%Y%m%dT%H%M%SZ).dump'
+```
+
+- 备份为 custom 格式单文件（`.partial` 写完后原子改名），并同时保留 `playback/` 下的密钥与凭据另行复制。
+
+### 10.2 恢复演练（不影响线上）
+
+用临时 PostgreSQL 容器验证备份可完整还原，全程不触碰线上数据库：
+
+```bash
+# 1) 取最新备份并拷给临时库
+DUMP=$(docker exec woniu4k sh -c 'ls -t /app/backups/emby-*.dump | head -1')
+docker run -d --name woniu4k-restore-drill \
+  -e POSTGRES_USER=emby -e POSTGRES_PASSWORD=drillpass -e POSTGRES_DB=emby \
+  postgres:17-bookworm
+# 等临时库就绪（pg_isready 首次可能返回 rejecting connections，重试即可）
+docker exec woniu4k-restore-drill pg_isready -U emby
+docker cp "woniu4k:$DUMP" /var/tmp/drill-restore.dump
+docker cp /var/tmp/drill-restore.dump woniu4k-restore-drill:/tmp/drill.dump
+docker exec woniu4k-restore-drill pg_restore --no-owner --no-acl -U emby -d emby /tmp/drill.dump
+
+# 2) 核对：对象计数 + 逐表行内容哈希，源库与还原库应完全一致
+cat > /var/tmp/drill_verify.sql <<'SQL'
+DO $$
+DECLARE
+  r record;
+  n bigint;
+  h text;
+BEGIN
+  SELECT count(*) INTO n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';
+  RAISE NOTICE 'TABLES %', n;
+  SELECT count(*) INTO n FROM pg_indexes WHERE schemaname='public';
+  RAISE NOTICE 'INDEXES %', n;
+  SELECT count(*) INTO n FROM pg_constraint c JOIN pg_namespace ns ON ns.oid=c.connamespace WHERE ns.nspname='public';
+  RAISE NOTICE 'CONSTRAINTS %', n;
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename LOOP
+    EXECUTE format('SELECT md5(coalesce(string_agg(x::text, ''|'' ORDER BY x::text), '''')) FROM %I x', r.tablename) INTO h;
+    RAISE NOTICE 'TABLE % %', r.tablename, h;
+  END LOOP;
+END $$;
+SQL
+for db in woniu4k-postgres woniu4k-restore-drill; do
+  docker exec -i "$db" psql -q -U emby -d emby -f - < /var/tmp/drill_verify.sql 2>&1 \
+    | sed -e 's/^psql:<stdin>:[0-9]*: NOTICE:  //' \
+    | grep -E '^(TABLES|INDEXES|CONSTRAINTS|TABLE) ' | sort > "/var/tmp/${db}.verify"
+done
+diff -u /var/tmp/woniu4k-postgres.verify /var/tmp/woniu4k-restore-drill.verify && echo DRILL_MATCH_OK
+
+# 3) 清理临时资源
+docker rm -f woniu4k-restore-drill
+rm -f /var/tmp/drill-restore.dump /var/tmp/drill_verify.sql \
+  /var/tmp/woniu4k-postgres.verify /var/tmp/woniu4k-restore-drill.verify
+```
+
+`diff` 无输出并打印 `DRILL_MATCH_OK` 表示表 / 索引 / 约束数量与全部表的行内容哈希一致；同时可用 `docker exec woniu4k-restore-drill psql -U emby -d emby -c 'SELECT count(*) FROM users'` 快速核对账号数。
+
+### 10.3 从备份正式恢复
+
+1. 停掉主服务（保留 Postgres 容器）：`docker compose stop woniu4k woniu4k-gy woniu4k-p115 embyhub`。
+2. 先对现有库做一份保护性备份，再使用 `pg_restore --clean --if-exists --no-owner --no-acl` 覆盖还原：
+   ```bash
+   docker cp /path/to/emby-<时间戳>.dump woniu4k-postgres:/tmp/restore.dump
+   docker exec woniu4k-postgres pg_restore --clean --if-exists --no-owner --no-acl -U emby -d emby /tmp/restore.dump
+   docker exec woniu4k-postgres rm -f /tmp/restore.dump
+   ```
+3. 启动服务并验证：`docker compose up -d` → `curl -fsS http://127.0.0.1:8097/health` → 用普通用户登录确认媒体库与播放记录正常。
+4. 备份只含数据库；`playback/` 的密钥与会员网盘凭据須从部署目录备份或同步恢复。
+
 ## 11. 常见问题
 
 | 现象 | 处理 |
@@ -260,7 +335,7 @@ docker compose up -d
 | `woniu4k-p115` / `woniu4k-gy` 反复重启 | 检查 `playback/bin/playback` 是否存在且可执行（`ls -l playback/bin/playback`），以及 `secret.key` 是否 ≥16 字节 |
 | 启动报密钥 / 目录错误 | 回到第 4 节补齐 `playback/state/secret.key`、`playback/shared/auth.key`、`playback/shared/cookie.key` 等文件，并确认没有把文件路径创建成目录 |
 | 普通用户看不到媒体库 | 库名必须以 `115-` 或 `光鸭-` 开头，且该用户已绑定对应凭据、未被禁用 |
-| 管理员登录后无法播放 | 设计如此，请用普通用户账号播放 |
+| 管理员登录后无法播放 | 默认禁止；如需允许，设置 `ALLOW_ADMIN_PLAY=1` 或在管理端开启「允许管理员播放」并在 EmbyHub 绑定网盘凭据 |
 | 用户端显示 `http://woniu4k:8097` | 在管理端「系统设置 → 对外服务门户」填写公网地址 |
 | 播放历史 / 统计为空 | 在管理端「系统设置 → 数据获取引擎」选择 **API 穿透** |
 | 拉取 `postgres:17-bookworm` 失败 | 配置 Docker 镜像加速（第 2 节），或先 `docker pull postgres:17-bookworm` 重试 |

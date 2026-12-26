@@ -1,5 +1,10 @@
 # 更新日志
 
+## 2026-12-26 — Postgres 备份恢复演练与文档
+
+- 完成 Postgres 备份恢复演练：在 `woniu4k` 容器内用 `pg_dump --format=custom --no-owner --no-acl` 生成数据库备份（329,737 字节），`pg_restore` 还原到临时 `postgres:17-bookworm` 容器成功；表 / 索引 / 约束计数（27 / 78 / 52）与 27 张表逐表行内容 MD5 完全一致，`users` 行数一致。
+- [docs/docker-install.md](docs/docker-install.md) 第 10 节补充「数据库备份」「恢复演练（不影响线上）」「从备份正式恢复」三步流程与核对脚本，并更新管理员播放开关 FAQ。
+
 ## 2026-12-26 — 补齐 go-playback 单元测试
 
 - 新增 8 个测试文件、25 个测试函数（合计 9 个文件、31 个测试函数，约 1655 行）：`binding_test.go`（Cookie XOR/加密绑定/历史快照与失败不改旧绑定）、`legacy115_test.go`（解密绑定、mock 115 上游、缓存与错误路径）、`p115_test.go`（验签、模式、302/代理、Range 透传、上游失败映射）、`front_test.go`（115/光鸭混合响应换链改写、签名互验、缓存命中后重校验会员状态）、`gy_auth_test.go`（光鸭 `authorized` 验签/过期/授权、绑定代次缓存失效）、`stream_test.go`（`localStreamResolver` 路由与跨源/回环校验）、`bridge_test.go`（授权桥配置校验、`bridgeMemberGate`、`memberGate`）、`portal_test.go`（旧门户会话、注册登录、`/bind/cookie` 绑定流程与管理员路由）。

@@ -10,7 +10,8 @@
 #   - overlay/templates/users.html        管理员用户列表：绑定徽标、日志/CK 弹窗
 #   - overlay/app/domains/system/views.py 403 页与 PWA manifest 品牌
 #   - overlay/static/img/                 WN4K logo 与 favicon
-# 构建时把卡片 include 进「我的」页 tab_profile.html、应用 WN4K 品牌并删除被覆盖模块的旧 .pyc。
+# 构建时把卡片 include 进「我的」页 tab_profile.html、用 sed 对上游模板做品牌替换
+# （layout.html / login.html 不再整文件覆盖）、删除被覆盖模块的旧 .pyc。
 #
 # 会员凭据与 woniu4k 播放 sidecar 共用同一批文件（bindings / cookies / gy），
 # 由 docker-compose.yml 挂载并注入 MEMBER_* 环境变量。
@@ -67,6 +68,8 @@ RUN cd /workspace/templates && \
     sed -i "s/fillText('EmbyHub'/fillText('WN4K'/g" content.html && \
     sed -i 's/placeholder="@EmbyHub_News/placeholder="@WN4K_News/g' bot.html && \
     sed -i 's/Powered by <span class="text-indigo-500">EmbyHub<\/span>/Powered by <span class="text-indigo-500">WN4K<\/span>/g' register.html && \
+    sed -i 's/EmbyHub Admin/WN4K Admin/; s/content="EmbyHub"/content="WN4K"/g; s/alt="EmbyHub"/alt="WN4K"/g; s/重启 EmbyHub 服务端/重启 WN4K 服务端/; s/>Emby<\/span>/>WN<\/span>/g; s/>Hub<\/span>/>4K<\/span>/g; s/apple-touch-icon.png?v=20261108/apple-touch-icon.png?v=20261225b/g' layout.html && \
+    sed -i 's/content="EmbyHub"/content="WN4K"/; s/alt="EmbyHub Logo"/alt="WN4K Logo"/; s/>EmbyHub</>WN4K</' login.html && \
     ! grep -q ' - EmbyHub' $ADMIN_TEMPLATES && \
     grep -q 'WN4K' layout.html && \
     ! grep -q 'EmbyHub' layout.html && \

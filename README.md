@@ -80,15 +80,17 @@ docker compose build && docker compose up -d
 | [docs/ops-console.md](docs/ops-console.md) | `/admin/*` 管理接口说明（用户、媒体库、播放中心、任务日志等） |
 | [ENV_GUIDE.md](ENV_GUIDE.md) | 环境变量逐项说明（woniu4k、TMDB、播放、EmbyHub） |
 | [go-playback/README.md](go-playback/README.md) | 播放适配器源码结构、运行模式、编译命令与载体主机白名单 |
+| [docs/embyhub-overlay.md](docs/embyhub-overlay.md) | EmbyHub 自建镜像的 overlay 增量层：三类改动、覆盖文件清单、升级上游核对与回滚 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本更新日志 |
 
 ## 目录结构
 
 | 路径 | 说明 |
 | --- | --- |
-| `*.go` | woniu4k 主服务 Go 源码（Emby 兼容接口、扫描、播放改写、会员策略、管理接口） |
+| `main.go` | 程序入口：`//go:embed web/*` 嵌入静态资源并调用 `internal/app.Run` |
+| `internal/app/*.go` | woniu4k 主服务 Go 源码（Emby 兼容接口、扫描、播放改写、会员策略、管理接口） |
 | `web/strings/` | Emby 客户端多语言字符串与 `manifest.json`（嵌入二进制） |
-| `internal/` | 内部包 |
+| `internal/licensesdk/` | 授权校验空实现（开源版不连接授权服务） |
 | `Dockerfile` | 主服务镜像构建文件（仅构建 `woniu4k` 镜像） |
 | `compose.yaml` / `compose.source.yaml` | 镜像部署 / 源码构建编排 |
 | `playback/bin/playback` | Linux x86-64 播放适配器二进制（随仓库提供） |

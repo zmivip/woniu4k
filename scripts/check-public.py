@@ -24,9 +24,9 @@ ALLOWED_CREDENTIAL_NAMED = {
 
 # Intentional public IP literals: protocol whitelist hosts, test fixtures, UA/version strings.
 ALLOWED_IP_LITERALS = {
-    ('admin_ops_test.go', '4.8.0.80'): 'Emby version string in test fixture',
-    ('emby_stats_test.go', '1.2.3.4'): 'test fixture client IP',
-    ('emby_stats_test.go', '5.6.7.8'): 'test fixture client IP',
+    ('internal/app/admin_ops_test.go', '4.8.0.80'): 'Emby version string in test fixture',
+    ('internal/app/emby_stats_test.go', '1.2.3.4'): 'test fixture client IP',
+    ('internal/app/emby_stats_test.go', '5.6.7.8'): 'test fixture client IP',
     ('embyhub/overlay/app/domains/member_portal/provider_membership.py', '35.6.0.3'): '115Browser UA version',
     ('embyhub/overlay/app/domains/member_portal/providers.py', '35.6.0.3'): '115Browser UA version',
     ('CHANGELOG.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented default)',
@@ -35,9 +35,9 @@ ALLOWED_IP_LITERALS = {
     ('go-playback/README.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented)',
     ('go-playback/gy_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
     ('go-playback/gy_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
-    ('playback_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
-    ('playback_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
-    ('sqlutil_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
+    ('internal/app/playback_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
+    ('internal/app/playback_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
+    ('internal/app/sqlutil_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
 }
 
 for name in filter(None, files):

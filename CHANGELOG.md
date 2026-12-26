@@ -1,5 +1,12 @@
 # 更新日志
 
+## 2026-12-26 — 主服务拆分 internal/app、CI 纳入 errcheck、收敛 EmbyHub overlay
+
+- 主服务拆包：根目录 95 个 `*.go` 迁入 `internal/app/`（`package app`），根 `main.go` 仅保留 `//go:embed web/*` 与 `app.Run(assets)`；`internal/app` 通过 `fs.FS` 接收嵌入资源，测试由 `assets_test.go` 的 `TestMain` 挂载 `os.DirFS("../..")`。构建命令不变（`go build -o woniu4k .`）。
+- CI（`publish.yml`）新增 `errcheck -ignoretests ./...` 步骤，覆盖主服务与 `go-playback` 两个模块（`errcheck@v1.30.0`）。
+- 删除用户时一并清理残留会员文件：115/光鸭绑定、`qr-115`/`qr-guangya` 扫码会话、`locks/<member>.lock` 与 `history/<member>/` 目录（补充 `member_test.go` 断言）。
+- EmbyHub overlay 收敛：`templates/layout.html` 与 `templates/login.html` 不再整文件覆盖，改为 `embyhub/Dockerfile` 构建期 `sed` 品牌替换并带构建断言；新增 [docs/embyhub-overlay.md](docs/embyhub-overlay.md) 说明三类 overlay 改动、覆盖文件清单、升级上游核对步骤与回滚方法。
+
 ## 2026-12-26 — 收敛忽略错误处理（errcheck 清零）
 
 - 按 `errcheck` 清单（主服务 183 处、`go-playback` 40 处）全面收敛被忽略的 error：写操作与数据库写入失败记录日志，只读资源关闭、事务回滚、HTTP 响应写入改为显式忽略或统一辅助函数。

@@ -50,6 +50,11 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
+      - name: Run errcheck
+        run: |
+          go install github.com/kisielk/errcheck@v1.30.0
+          "$(go env GOPATH)/bin/errcheck" -ignoretests ./...
+
       - name: Run Go tests
         run: go test -count=1 -timeout=15m ./...
         env:
@@ -61,6 +66,9 @@ jobs:
           go-version-file: go-playback/go.mod
           cache-dependency-path: go-playback/go.sum
 
-      - name: Run playback adapter tests
+      - name: Run playback adapter vet, errcheck and tests
         working-directory: go-playback
-        run: go test -count=1 ./...
+        run: |
+          go vet ./...
+          "$(go env GOPATH)/bin/errcheck" -ignoretests ./...
+          go test -count=1 ./...

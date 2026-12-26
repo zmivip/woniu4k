@@ -1,5 +1,12 @@
 # 更新日志
 
+## 2026-12-26 — SQL 参数化、载体白名单配置化与错误处理收敛
+
+- SQL 构造加固：新增 `placeholders(n)` 统一生成 `IN (...)` 占位符；`/Items?SortBy=Resume` 分页排序中的用户 ID 改为绑定参数（原为字符串拼接）；演员筛选列名改为常量映射；`versionGrouping()` 注明为闭集表达式并补充测试。
+- 光鸭 / 115 STRM 载体主机白名单改为可配置：主服务与 `go-playback` 读取 `GY_STRM_HOSTS`（默认 `172.17.0.1,101.42.104.195/*`），`go-playback` 额外支持 `P115_CARRIER_HOSTS`（默认 `172.17.0.1:9100,127.0.0.1:9100`）；主服务对非法配置在启动时报错，`MEMBER_AUTH_LISTEN` 回环校验前移到配置加载阶段，不再在启动协程中 `log.Fatalf`。
+- 错误处理：退出登录令牌删除失败返回 500 并记录日志；播放进度 / 续播记录写入失败记录日志；启动时重置扫描状态失败记录日志。
+- 新增测试：`sqlutil_test.go`（占位符、载体白名单默认值与自定义/非法配置）、`TestVersionGroupingClosedSet`、`TestResumeOrderPaginationParameterized`、`TestIsGYURLCarrierEnvOverride`、`TestP115CarrierHostsEnvOverride`。
+
 ## 2026-12-26 — 修复公开审计 CI、补充适配器单测
 
 - 修复 `scripts/check-public.py` 误报：将协议白名单地址、测试夹具 IP、115Browser UA 版本号等加入带原因的显式允许清单，并放行仅读取凭据的 `admin_credentials.py`，审计结果由 10 条降为 0 条。

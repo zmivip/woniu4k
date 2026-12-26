@@ -1253,7 +1253,7 @@ func (a *App) tmdbEnsureList(ctx context.Context, items []Item) {
 	for _, x := range items {
 		args = append(args, x.ID)
 	}
-	if rows, e := a.db.Query("SELECT item,failed_until,updated,tmdb_id FROM tmdb_items WHERE item IN ("+strings.TrimRight(strings.Repeat("?,", len(items)), ",")+")", args...); e == nil {
+	if rows, e := a.db.Query("SELECT item,failed_until,updated,tmdb_id FROM tmdb_items WHERE item IN ("+placeholders(len(items))+")", args...); e == nil {
 		for rows.Next() {
 			var id string
 			var r rowInfo
@@ -1322,7 +1322,7 @@ func (a *App) tmdbListImages(items []Item) map[string]tmdbListImage {
 	for _, x := range items {
 		args = append(args, x.ID)
 	}
-	rows, e := a.db.Query("SELECT item,poster,backdrop,still,overview,year FROM tmdb_items WHERE item IN ("+strings.TrimRight(strings.Repeat("?,", len(items)), ",")+")", args...)
+	rows, e := a.db.Query("SELECT item,poster,backdrop,still,overview,year FROM tmdb_items WHERE item IN ("+placeholders(len(items))+")", args...)
 	if e != nil {
 		return nil
 	}

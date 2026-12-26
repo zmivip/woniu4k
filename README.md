@@ -79,7 +79,7 @@ docker compose build && docker compose up -d
 | [docs/playback-member.md](docs/playback-member.md) | 播放改写原理、密钥与文件契约、凭据授权、媒体库可见规则 |
 | [docs/ops-console.md](docs/ops-console.md) | `/admin/*` 管理接口说明（用户、媒体库、播放中心、任务日志等） |
 | [ENV_GUIDE.md](ENV_GUIDE.md) | 环境变量逐项说明（woniu4k、TMDB、播放、EmbyHub） |
-| [go-playback/README.md](go-playback/README.md) | 播放适配器源码结构、运行模式、编译命令与硬编码白名单 |
+| [go-playback/README.md](go-playback/README.md) | 播放适配器源码结构、运行模式、编译命令与载体主机白名单 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本更新日志 |
 
 ## 目录结构

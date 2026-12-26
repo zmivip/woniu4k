@@ -1,9 +1,9 @@
 # go-playback（播放适配器完整源码）
 
-本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（18 个 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2767 行），与仓库随附的 Linux x86-64 二进制同源：
+本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（18 个 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2855 行，另有 `gy_front_test.go` 单元测试），与仓库随附的 Linux x86-64 二进制同源：
 
 - 来源：`wn4k-playback-20261221.tar.gz` 中的 `opt/embypulse-member-release/go-playback/`。
-- 仓库预编译二进制 `playback/bin/playback` 的 sha256 与包内 `go-playback/bin/playback` 一致（`630e94be32b2366107d78685a7df7592305c640495a9d853fa87c80a66d0b32e`）。
+- 仓库预编译二进制 `playback/bin/playback` 于 2026-12-26 用 Go 1.27.0 重新编译（包含 `GY_STRM_HOSTS` / `P115_CARRIER_HOSTS` 白名单支持），sha256 为 `c4428ca8e9a8112286ae647b14921d7d78098b6b58ec057401cfb15bf7b57e3e`；初版包内二进制的 sha256 为 `630e94be32b2366107d78685a7df7592305c640495a9d853fa87c80a66d0b32e`。
 - 源码不包含任何密钥或用户凭据：所有密钥/凭据均在运行时从 `KEY_FILE`、`COOKIE_KEY_FILE`、`MEMBER_AUTH_KEY_FILE` 指向的文件读取，这些文件仍被 `.gitignore` 排除，不入库。
 - 包内另一份 `opt/emby-go/`（16 个 `.go` 的旧 `peripheral` 副本，缺少 `playback_bridge.go`、`playback_errors.go` 且与 5 个文件有差异）是历史遗留版本，未收录。
 
@@ -59,9 +59,11 @@ cd go-playback && go test -count=1 ./...
 
 ## 修改前请注意
 
-源码中存在与既有 STRM 数据匹配的硬编码白名单，换源或改 STRM 地址时需同步改代码并重新编译：
+`front` 模式识别 STRM 载体主机使用白名单，默认值与既有 STRM 数据匹配，可用环境变量覆盖，无需改代码：
 
-- `gy_front.go` 的 `isGYURL`：只识别 `http://172.17.0.1:19120/s…` 与 `http://101.42.104.195:19120/s…` 的光鸭 STRM 地址，其它 host 不会被改写为签名地址。
-- `front_gy_metadata.go`：除 `EMBY_UPSTREAM` 同源外，仅额外允许 `172.17.0.1:9100`、`127.0.0.1:9100` 作为 STRM 来源。
+- `GY_STRM_HOSTS`（`gy_front.go` 的 `isGYURL`）：光鸭 STRM 载体主机，逗号分隔，端口固定 `19120`；`host` 仅允许 `/s`，`host/*` 额外允许 `/s/<路径>`（剧集载体）。默认 `172.17.0.1,101.42.104.195/*`（Docker 网桥适配器 + 历史兼容主机）；不在列表内的 host 不会被改写为签名地址，非法条目会被忽略。
+- `P115_CARRIER_HOSTS`（`front_gy_metadata.go` 的 `isVerified115URL`）：除 `EMBY_UPSTREAM` 同源外额外允许的 115 STRM 来源（`host:port` 逗号分隔），默认 `172.17.0.1:9100,127.0.0.1:9100`。
 - `gy.go`：固定访问 `https://api.guangyapan.com` 与 `https://account.guangyapan.com/v1/auth/token`。
 - `cookie_routes.go`：固定访问 `https://passportapi.115.com/app/1.0/web/1.0/check/sso/`。
+
+> 主服务 `woniu4k` 进程内的播放改写（`playback_front.go`）同样读取 `GY_STRM_HOSTS`，默认值相同；当前 compose 下实际生效的是主服务这一份。

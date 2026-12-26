@@ -21,7 +21,7 @@ woniu4k（:8097）
 
 - 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），适配器与授权桥只监听 `127.0.0.1`，不额外暴露端口。
 - **115 改写**：`front` 把 Emby 响应中 `http://172.17.0.1:9100/s?...&u=__ME__...` 的地址改写为 `PUBLIC_STREAM_BASE/s?...&u=<会员名>&mode=302&sig=HMAC(...)`；`woniu4k-p115` 验签、调授权桥、解密 115 Cookie，向 `proapi.115.com` 换取 302 直链。
-- **光鸭改写**：把 `http://172.17.0.1:19120/s?...`（兼容历史主机 `101.42.104.195:19120/s...` 与 `/s/episode<id>.mkv` 形态）按 `episodes.json` 反查分享信息，改写为 `PUBLIC_STREAM_BASE/gy/s?...&sig=...&play=...&exp=...`（有效期 6 小时）；`woniu4k-gy` 验签、查白名单、调授权桥、用光鸭 token 换取 302 直链。
+- **光鸭改写**：把 `http://172.17.0.1:19120/s?...`（兼容历史主机 `101.42.104.195:19120/s...` 与 `/s/episode<id>.mkv` 形态）按 `episodes.json` 反查分享信息，改写为 `PUBLIC_STREAM_BASE/gy/s?...&sig=...&play=...&exp=...`（有效期 6 小时）；`woniu4k-gy` 验签、查白名单、调授权桥、用光鸭 token 换取 302 直链。可改写的光鸭载体主机由 `GY_STRM_HOSTS` 控制（默认 `172.17.0.1,101.42.104.195/*`），不在列表内的主机不会生成签名地址。
 - **适配器二进制**：`playback/bin/playback`（Linux x86-64）是 `go-playback/` 的构建产物，与源码同源；ARM64 可用 `go-playback/` 交叉编译替换，见 [go-playback/README.md](../go-playback/README.md)。
 - **授权桥**：完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile` 保存禁用状态），不依赖额外的 Python 容器或 SQLite。
 
@@ -106,6 +106,8 @@ docker compose -f compose.source.yaml up -d   # 源码部署
 | `PUBLIC_STREAM_BASE` | 无 | 签名 URL 的公网基址（`scheme://host[:port]`，不带路径） |
 | `STREAM_KEY_FILE` | 无 | 播放签名密钥文件（≥16 字节），compose 固定为 `/app/playback/state/secret.key` |
 | `GY_DIR` | 无 | 光鸭数据目录（`secret.key`、`episodes.json`、`users/`），compose 固定为 `/app/playback/gy` |
+| `GY_STRM_HOSTS` | `172.17.0.1,101.42.104.195/*` | 光鸭 STRM 载体主机白名单（逗号分隔，端口固定 `19120`）；`host` 仅允许 `/s`，`host/*` 额外允许 `/s/<路径>`；格式错误会导致启动失败。主服务与 `woniu4k-gy` sidecar 共用 |
+| `P115_CARRIER_HOSTS` | `172.17.0.1:9100,127.0.0.1:9100` | 仅 `woniu4k-p115` sidecar（`go-playback`）读取：除 `EMBY_UPSTREAM` 同源外额外允许的 115 STRM 来源（`host:port` 逗号分隔）；非法条目会被忽略 |
 | `P115_LOCAL_URL` | 无 | 115 适配器地址（`http://127.0.0.1:19410`） |
 | `GY_LOCAL_URL` | 无 | 光鸭适配器地址（`http://127.0.0.1:19420`） |
 | `MEMBER_AUTH_LISTEN` | 空（不启用） | 授权桥监听地址，必须为回环地址（`127.0.0.1:19409`） |
@@ -194,3 +196,4 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
 - 播放地址签名包含 `u`（用户名）与有效期，适配器每次请求实时校验账号状态（禁用即时生效，不依赖缓存）。
 - 媒体库可见性按 `115-` / `光鸭-` 前缀限制属于展示面收敛；`/s`、`/gy/s` 播放授权仍独立校验绑定与禁用状态。
 - 公网直接使用 `IP:8097` 为明文 HTTP；建议改为 HTTPS 域名反代后再设置 `PUBLIC_STREAM_BASE=https://...`，见 [domain.md](domain.md)。
+- 光鸭载体主机白名单通过 `GY_STRM_HOSTS` 显式配置，默认只认 Docker 网桥适配器与历史兼容主机；更换 STRM 来源主机时改 `.env` 并重启即可，无需重新编译。

@@ -533,7 +533,7 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 				ids = append(ids, id)
 			}
 			sort.Strings(ids)
-			seedSQL += " AND i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+			seedSQL += " AND i.lib IN (" + placeholders(len(ids)) + ")"
 			for _, id := range ids {
 				seedArgs = append(seedArgs, id)
 			}
@@ -586,7 +586,7 @@ func (a *App) personDTO(u User, i, name string) M {
 			for _, id := range ids {
 				args = append(args, id)
 			}
-			a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+strings.TrimRight(strings.Repeat("?,", len(ids)), ",")+"))", args...).Scan(&n)
+			a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+placeholders(len(ids))+"))", args...).Scan(&n)
 		}
 	} else {
 		a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=?", i).Scan(&n)
@@ -615,7 +615,7 @@ func (a *App) personVisible(u User, i string) bool {
 		args = append(args, id)
 	}
 	var n int
-	return a.db.QueryRow("SELECT 1 FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+strings.TrimRight(strings.Repeat("?,", len(ids)), ",")+")) LIMIT 1", args...).Scan(&n) == nil
+	return a.db.QueryRow("SELECT 1 FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+placeholders(len(ids))+")) LIMIT 1", args...).Scan(&n) == nil
 }
 
 func (a *App) personDetail(w http.ResponseWriter, r *http.Request, u User, i string) {
@@ -651,7 +651,7 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 				ids = append(ids, id)
 			}
 			sort.Strings(ids)
-			where += " AND person IN (SELECT ip.person FROM item_people ip JOIN items i ON i.id=ip.item WHERE i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + "))"
+			where += " AND person IN (SELECT ip.person FROM item_people ip JOIN items i ON i.id=ip.item WHERE i.lib IN (" + placeholders(len(ids)) + "))"
 			for _, id := range ids {
 				args = append(args, id)
 			}
@@ -752,7 +752,7 @@ func (a *App) genres(w http.ResponseWriter, r *http.Request, u User, list bool) 
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		query += " AND i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+		query += " AND i.lib IN (" + placeholders(len(ids)) + ")"
 		for _, id := range ids {
 			args = append(args, id)
 		}
@@ -817,13 +817,20 @@ func (a *App) browseFilters(r *http.Request, u User, where string, args []any, l
 			where += " AND kind NOT IN ('Series','Season')"
 		}
 	}
-	for _, pair := range [][2]string{{"PersonIds", "person"}, {"Person", "name"}} {
-		if v := q(r, pair[0]); v != "" {
+	// Column names are constants; only the value list is built dynamically.
+	personFilters := []struct {
+		param, column string
+	}{
+		{"PersonIds", "person"},
+		{"Person", "name"},
+	}
+	for _, f := range personFilters {
+		if v := q(r, f.param); v != "" {
 			values := strings.Split(v, ",")
 			if len(values) > 100 {
 				values = values[:100]
 			}
-			where += " AND id IN (SELECT item FROM item_people WHERE " + pair[1] + " IN (" + strings.TrimRight(strings.Repeat("?,", len(values)), ",") + "))"
+			where += " AND id IN (SELECT item FROM item_people WHERE " + f.column + " IN (" + placeholders(len(values)) + "))"
 			for _, s := range values {
 				args = append(args, s)
 			}
@@ -854,7 +861,7 @@ func (a *App) browseFilters(r *http.Request, u User, where string, args []any, l
 	if v := q(r, "Genres"); v != "" {
 		values := strings.FieldsFunc(v, func(c rune) bool { return c == '|' || c == ',' })
 		if len(values) > 0 {
-			where += " AND id IN (SELECT item FROM item_genres WHERE genre IN (" + strings.TrimRight(strings.Repeat("?,", len(values)), ",") + "))"
+			where += " AND id IN (SELECT item FROM item_genres WHERE genre IN (" + placeholders(len(values)) + "))"
 			for _, s := range values {
 				args = append(args, s)
 			}
@@ -868,7 +875,7 @@ func (a *App) browseFilters(r *http.Request, u User, where string, args []any, l
 	}
 	if v := q(r, "Years"); v != "" {
 		values := strings.Split(v, ",")
-		where += " AND year IN (" + strings.TrimRight(strings.Repeat("?,", len(values)), ",") + ")"
+		where += " AND year IN (" + placeholders(len(values)) + ")"
 		for _, s := range values {
 			args = append(args, s)
 		}

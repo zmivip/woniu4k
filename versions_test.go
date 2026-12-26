@@ -63,6 +63,29 @@ func TestVersionGroupingAndDisplay(t *testing.T) {
 		}
 	}
 }
+func TestVersionGroupingClosedSet(t *testing.T) {
+	a := testApp(t)
+	set := func(key, value string) {
+		if _, e := a.db.Exec("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", key, value); e != nil {
+			t.Fatal(e)
+		}
+	}
+	set("merge_versions_libraries", "false")
+	set("merge_versions_folder", "false")
+	if got := a.versionGrouping(); got != "id" {
+		t.Fatalf("no merge: versionGrouping() = %q", got)
+	}
+	set("merge_versions_folder", "true")
+	folder := versionExpr + "||':'||lib||':'||CASE WHEN kind='Series' THEN path ELSE regexp_replace(path,'/[^/]*$','') END"
+	if got := a.versionGrouping(); got != folder {
+		t.Fatalf("folder merge: versionGrouping() = %q", got)
+	}
+	set("merge_versions_libraries", "true")
+	if got := a.versionGrouping(); got != versionExpr {
+		t.Fatalf("library merge: versionGrouping() = %q", got)
+	}
+}
+
 func TestPlaybackLogStableDeviceConcurrent(t *testing.T) {
 	a := testApp(t)
 	u := User{Name: "Alice", Device: "browser"}

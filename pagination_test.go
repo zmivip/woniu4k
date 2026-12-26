@@ -113,6 +113,57 @@ func TestPostgresScale400K(t *testing.T) {
 	t.Logf("deep page 399000: %s, %d rows", time.Since(start), len(items))
 }
 
+func TestResumeOrderPaginationParameterized(t *testing.T) {
+	a := testApp(t)
+	if _, e := a.db.Exec("INSERT INTO libraries(id,name,path,kind) VALUES('r','r','/r','movies')"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := a.db.Exec("INSERT INTO users(id,name,hash,admin,first_admin,max_devices) VALUES('u1','u1','x',0,0,2)"); e != nil {
+		t.Fatal(e)
+	}
+	for _, id := range []string{"i1", "i2", "i3"} {
+		if _, e := a.db.Exec("INSERT INTO items(id,lib,parent,name,kind,path,year,seen) VALUES(?,?,?,'film','Movie',?,2020,'s')", id, "r", "r", "/r/"+id); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, v := range []struct {
+		item    string
+		updated int64
+	}{{"i1", 100}, {"i2", 300}, {"i3", 200}} {
+		if _, e := a.db.Exec("INSERT INTO resume_activity(user_id,item,updated) VALUES('u1',?,?)", v.item, v.updated); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var got []string
+	cursor := ""
+	for pages := 0; ; pages++ {
+		if pages > 5 {
+			t.Fatal("unbounded pages")
+		}
+		r := httptest.NewRequest("GET", "/Items?Limit=2&Cursor="+url.QueryEscape(cursor), nil)
+		rows, _, next, more, e := a.pageItems(r, User{ID: "u1"}, "lib=?", []any{"r"}, "resume", 2)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, x := range rows {
+			got = append(got, x.ID)
+		}
+		if !more {
+			break
+		}
+		cursor = next
+	}
+	if strings.Join(got, ",") != "i2,i3,i1" {
+		t.Fatalf("resume order = %v, want i2,i3,i1", got)
+	}
+	// A user id containing SQL metacharacters is bound as data, never SQL text.
+	r := httptest.NewRequest("GET", "/Items?Limit=10", nil)
+	rows, _, _, _, e := a.pageItems(r, User{ID: "u1' OR '1'='1"}, "lib=?", []any{"r"}, "resume", 10)
+	if e != nil || len(rows) != 3 {
+		t.Fatalf("quoted user id: rows=%d err=%v", len(rows), e)
+	}
+}
+
 func TestBackupConnectionEnvironment(t *testing.T) {
 	env, e := postgresBackupEnv("postgres://emby:secret@postgres:5432/emby?sslmode=disable")
 	if e != nil {

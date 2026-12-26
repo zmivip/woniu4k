@@ -40,6 +40,8 @@ services:
       PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
       STREAM_KEY_FILE: /app/playback/state/secret.key
       GY_DIR: /app/playback/gy
+      # 光鸭 STRM 载体主机白名单（逗号分隔，host/* 额外允许 /s/<路径>）；留空用内置默认
+      GY_STRM_HOSTS: ${GY_STRM_HOSTS:-}
       P115_LOCAL_URL: http://127.0.0.1:19410
       GY_LOCAL_URL: http://127.0.0.1:19420
       MEMBER_AUTH_LISTEN: 127.0.0.1:19409
@@ -100,6 +102,8 @@ services:
       COOKIE_KEY_FILE: /shared/cookie.key
       MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
       MEMBER_AUTH_KEY_FILE: /shared/auth.key
+      # 115 载体主机白名单（host:port 逗号分隔）；留空用内置默认
+      P115_CARRIER_HOSTS: ${P115_CARRIER_HOSTS:-}
     volumes:
       - ./playback/bin/playback:/usr/local/bin/playback:ro
       - ./playback/state/secret.key:/state/secret.key:ro
@@ -125,6 +129,8 @@ services:
       GY_DIR: /state/gy
       MEMBER_AUTH_URL: http://127.0.0.1:19409/internal/member/authorize
       MEMBER_AUTH_KEY_FILE: /shared/auth.key
+      # 光鸭 STRM 载体主机白名单（逗号分隔）；留空用内置默认
+      GY_STRM_HOSTS: ${GY_STRM_HOSTS:-}
     volumes:
       - ./playback/bin/playback:/usr/local/bin/playback:ro
       - ./playback/state/gy:/state/gy

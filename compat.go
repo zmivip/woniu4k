@@ -293,7 +293,7 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		filter += " AND lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+		filter += " AND lib IN (" + placeholders(len(ids)) + ")"
 		for _, id := range ids {
 			filterArgs = append(filterArgs, id)
 		}

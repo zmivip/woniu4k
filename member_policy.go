@@ -125,7 +125,7 @@ func memberScopeLibraries(where string, args []any, allowed map[string]bool) (st
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	where += " AND lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+	where += " AND lib IN (" + placeholders(len(ids)) + ")"
 	for _, id := range ids {
 		args = append(args, id)
 	}

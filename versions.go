@@ -16,6 +16,10 @@ func (a *App) versionsSchema() error {
  CREATE INDEX IF NOT EXISTS items_version_key_v2 ON items(media_version_key_v2(kind,path,name,year,season,episode,id));`)
 	return e
 }
+// versionGrouping returns a SQL expression from a closed set: the constant
+// versionExpr (optionally suffixed with lib/path) or the literal column "id".
+// Callers may concatenate the result into SQL because it never contains
+// request data. TestVersionGroupingClosedSet pins the allowed values.
 func (a *App) versionGrouping() string {
 	if a.defaultOn("merge_versions_libraries") {
 		return versionExpr
@@ -25,6 +29,10 @@ func (a *App) versionGrouping() string {
 	}
 	return "id"
 }
+
+// mergeWhere narrows where to one representative per version group. where
+// must be internal SQL using ? placeholders only; args are passed through
+// unchanged.
 func (a *App) mergeWhere(where string, args []any) (string, []any) {
 	group := a.versionGrouping()
 	if group == "id" {

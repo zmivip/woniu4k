@@ -80,6 +80,14 @@ func must(e error) {
 	}
 }
 
+// logErr logs a non-fatal failure that must not change the request outcome
+// (best-effort bookkeeping, cleanup or audit writes).
+func logErr(op string, e error) {
+	if e != nil {
+		log.Printf("%s: %v", op, e)
+	}
+}
+
 // portalURL returns the EmbyHub user portal address. The built-in web UI has
 // been removed; "/" redirects here. Set PORTAL_URL explicitly (recommended),
 // otherwise derive port 10308 on the same host as the request.
@@ -126,7 +134,8 @@ func (a *App) init() {
 	if os.Getenv("SCHEMA_ONLY") == "1" {
 		return
 	}
-	a.db.Exec("UPDATE libraries SET status='interrupted',error='服务重启，请重新扫描' WHERE status='scanning'")
+	_, scanResetErr := a.db.Exec("UPDATE libraries SET status='interrupted',error='服务重启，请重新扫描' WHERE status='scanning'")
+	logErr("reset interrupted library scans", scanResetErr)
 	var n int
 	must(a.db.QueryRow("SELECT count(*) FROM users").Scan(&n))
 	if n == 0 {
@@ -577,7 +586,12 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/sessions/logout" {
-		a.db.Exec("DELETE FROM tokens WHERE hash=?", digest(token(r)))
+		_, e := a.db.Exec("DELETE FROM tokens WHERE hash=?", digest(token(r)))
+		if e != nil {
+			log.Printf("logout token revoke failed: %v", e)
+			fail(w, 500, "退出登录失败")
+			return
+		}
 		w.WriteHeader(204)
 		return
 	}
@@ -688,9 +702,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				a.emitPlaybackStop(r, u, x)
 			}
 			if b.PositionTicks != nil {
-				a.db.Exec("INSERT INTO userdata(user_id,item,position) VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET position=excluded.position", u.ID, b.ItemId, max(int64(*b.PositionTicks), 0))
+				_, e := a.db.Exec("INSERT INTO userdata(user_id,item,position) VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET position=excluded.position", u.ID, b.ItemId, max(int64(*b.PositionTicks), 0))
+				logErr("save playback position", e)
 			}
-			a.db.Exec("INSERT INTO resume_activity VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET updated=excluded.updated", u.ID, b.ItemId, time.Now().UnixNano())
+			_, e := a.db.Exec("INSERT INTO resume_activity VALUES(?,?,?) ON CONFLICT(user_id,item) DO UPDATE SET updated=excluded.updated", u.ID, b.ItemId, time.Now().UnixNano())
+			logErr("save resume activity", e)
 		}
 		w.WriteHeader(204)
 		return
@@ -1328,7 +1344,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 			fail(w, 400, "too many ids")
 			return
 		}
-		where += " AND id IN (" + strings.TrimRight(strings.Repeat("?,", len(parts)), ",") + ")"
+		where += " AND id IN (" + placeholders(len(parts)) + ")"
 		for _, v := range parts {
 			args = append(args, v)
 		}
@@ -1367,7 +1383,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 			fail(w, 400, "too many types")
 			return
 		}
-		where += " AND kind IN (" + strings.TrimRight(strings.Repeat("?,", len(parts)), ",") + ")"
+		where += " AND kind IN (" + placeholders(len(parts)) + ")"
 		for _, v := range parts {
 			args = append(args, v)
 		}

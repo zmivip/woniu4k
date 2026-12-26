@@ -155,12 +155,19 @@ func (a *App) pageItems(r *http.Request, u User, where string, args []any, order
 	}
 	columns := []string{}
 	desc := strings.Contains(order, "DESC")
-	if order == "resume" {
-		columns = []string{"COALESCE((SELECT updated FROM resume_activity WHERE user_id='" + strings.ReplaceAll(u.ID, "'", "''") + "' AND item=items.id),0)", "id"}
+	// Resume ordering is the only column expression that references the
+	// requesting user. It is kept as a bind parameter (see the argument
+	// placement below) so the user id never becomes SQL text.
+	const resumeColumn = "COALESCE((SELECT updated FROM resume_activity WHERE user_id=? AND item=items.id),0)"
+	resume := order == "resume"
+	if resume {
+		columns = []string{resumeColumn, "id"}
 		desc = true
 	} else {
 		for _, part := range strings.Split(order, ",") {
-			columns = append(columns, strings.Fields(part)[0])
+			if fields := strings.Fields(part); len(fields) > 0 {
+				columns = append(columns, fields[0])
+			}
 		}
 	}
 	direction, op := " ASC", ">"
@@ -173,14 +180,23 @@ func (a *App) pageItems(r *http.Request, u User, where string, args []any, order
 		orderParts = append(orderParts, col+direction)
 	}
 	params := append([]any{}, args...)
+	// The resume column binds u.ID twice: once in the WHERE tuple comparison
+	// and once in ORDER BY. Arguments must follow the order the markers appear
+	// in the final statement.
+	if resume && len(p.Values) > 0 {
+		params = append(params, u.ID)
+	}
 	if len(p.Values) > 0 {
 		if len(p.Values) != len(columns) {
 			return nil, p, "", false, errors.New("invalid cursor keys")
 		}
-		where += " AND (" + strings.Join(columns, ",") + ") " + op + " (" + strings.TrimRight(strings.Repeat("?,", len(columns)), ",") + ")"
+		where += " AND (" + strings.Join(columns, ",") + ") " + op + " (" + placeholders(len(columns)) + ")"
 		for _, v := range p.Values {
 			params = append(params, v)
 		}
+	}
+	if resume {
+		params = append(params, u.ID)
 	}
 	params = append(params, limit+1)
 	sql := "SELECT " + cols + " FROM items WHERE " + where + " ORDER BY " + strings.Join(orderParts, ",") + " LIMIT ?"
@@ -302,7 +318,7 @@ func (a *App) listDTOs(items []Item, r *http.Request, u User) []M {
 		out = append(out, m)
 	}
 	if !u.API && len(items) > 0 && !strings.EqualFold(q(r, "EnableUserData"), "false") {
-		rows, e := a.db.Query("SELECT item,position,played FROM userdata WHERE user_id=? AND item IN ("+strings.TrimRight(strings.Repeat("?,", len(items)), ",")+")", args...)
+		rows, e := a.db.Query("SELECT item,position,played FROM userdata WHERE user_id=? AND item IN ("+placeholders(len(items))+")", args...)
 		if e == nil {
 			defer rows.Close()
 			for rows.Next() {

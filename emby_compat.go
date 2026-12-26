@@ -862,7 +862,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 				ids = append(ids, id)
 			}
 			sort.Strings(ids)
-			where += " AND i.lib IN (" + strings.TrimRight(strings.Repeat("?,", len(ids)), ",") + ")"
+			where += " AND i.lib IN (" + placeholders(len(ids)) + ")"
 			for _, id := range ids {
 				args = append(args, id)
 			}

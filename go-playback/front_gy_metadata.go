@@ -460,7 +460,7 @@ func isVerified115URL(path, public string) bool {
 	if err != nil || u.User != nil || u.Fragment != "" || u.RawPath != "" || u.Path != "/s" || (u.Scheme != "http" && u.Scheme != "https") {
 		return false
 	}
-	if !((u.Host == base.Host && u.Scheme == base.Scheme) || u.Host == "172.17.0.1:9100" || u.Host == "127.0.0.1:9100") {
+	if !((u.Host == base.Host && u.Scheme == base.Scheme) || p115CarrierHosts()[strings.ToLower(u.Host)]) {
 		return false
 	}
 	q := u.Query()

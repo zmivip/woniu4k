@@ -33,6 +33,50 @@ func TestIsGYURL(t *testing.T) {
 	}
 }
 
+func TestIsGYURLCarrierEnvOverride(t *testing.T) {
+	t.Setenv("GY_STRM_HOSTS", "carrier.example,media.example/*")
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{"http://carrier.example:19120/s?code=a", true},
+		{"http://carrier.example:19120/s/ep1.mkv", false},
+		{"http://media.example:19120/s/ep1.mkv", true},
+		{"http://172.17.0.1:19120/s?code=a", false}, // overridden defaults
+		{"http://101.42.104.195:19120/s?code=a", false},
+	} {
+		if got := isGYURL([]byte(tc.raw)); got != tc.want {
+			t.Errorf("isGYURL(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+	// Invalid entries are ignored; valid siblings still apply.
+	t.Setenv("GY_STRM_HOSTS", "http://evil.example, carrier.example:19120, good.example")
+	if isGYURL([]byte("http://evil.example:19120/s")) || isGYURL([]byte("http://carrier.example:19120/s")) {
+		t.Fatal("invalid carrier entry accepted")
+	}
+	if !isGYURL([]byte("http://good.example:19120/s")) {
+		t.Fatal("valid carrier entry rejected")
+	}
+}
+
+func TestP115CarrierHostsEnvOverride(t *testing.T) {
+	const public = "https://emby.example.com"
+	const raw = "http://172.17.0.1:9100/s?u=__ME__&code=a&fid=b&size=1"
+	if !isVerified115URL(raw, public) {
+		t.Fatal("default 115 carrier rejected")
+	}
+	if !isVerified115URL("https://emby.example.com/s?u=__ME__&code=a&fid=b&size=1", public) {
+		t.Fatal("public /s route rejected")
+	}
+	t.Setenv("P115_CARRIER_HOSTS", "carrier.example:9100")
+	if isVerified115URL(raw, public) {
+		t.Fatal("default carrier accepted after override")
+	}
+	if !isVerified115URL("http://carrier.example:9100/s?u=__ME__&code=a&fid=b&size=1", public) {
+		t.Fatal("custom 115 carrier rejected")
+	}
+}
+
 func writeGYFixture(t *testing.T, key string) string {
 	t.Helper()
 	dir := t.TempDir()

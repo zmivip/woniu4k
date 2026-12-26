@@ -31,6 +31,7 @@ import (
 //	PUBLIC_STREAM_BASE=https://wn4k.example.com  public base of signed URLs
 //	STREAM_KEY_FILE=/opt/emby-go/state/secret.key  HMAC key shared with 19410
 //	GY_DIR=/opt/emby-go/state/gy                 episodes.json + secret.key
+//	GY_STRM_HOSTS=172.17.0.1,101.42.104.195/*    Guangya STRM carrier allowlist
 //	P115_LOCAL_URL=http://127.0.0.1:19410        optional server-side exchange
 //	GY_LOCAL_URL=http://127.0.0.1:19420
 //	MEMBER_AUTH_LISTEN=127.0.0.1:19409           optional bridge listener
@@ -45,6 +46,9 @@ type playbackFront struct {
 	p115Local string
 	gyLocal   string
 	client    *http.Client
+	// gyHosts is the Guangya STRM carrier allowlist keyed by lowercase host.
+	// nil falls back to defaultGYCarrierHosts.
+	gyHosts map[string]gyCarrierHost
 
 	memberDataDir    string
 	cookieDir        string
@@ -88,10 +92,15 @@ func playbackFrontFromEnv() (*playbackFront, error) {
 	if keyPath == "" || err != nil || len(key) < 16 {
 		return nil, errors.New("STREAM_KEY_FILE with at least 16 bytes required")
 	}
+	gyHosts, err := gyCarrierHostsFromEnv()
+	if err != nil {
+		return nil, err
+	}
 	p := &playbackFront{
 		public:           base,
 		key:              key,
 		gyDir:            strings.TrimSpace(os.Getenv("GY_DIR")),
+		gyHosts:          gyHosts,
 		p115Local:        strings.TrimRight(strings.TrimSpace(os.Getenv("P115_LOCAL_URL")), "/"),
 		gyLocal:          strings.TrimRight(strings.TrimSpace(os.Getenv("GY_LOCAL_URL")), "/"),
 		memberDataDir:    strings.TrimRight(strings.TrimSpace(os.Getenv("MEMBER_PORTAL_DATA")), "/"),
@@ -113,6 +122,10 @@ func playbackFrontFromEnv() (*playbackFront, error) {
 		}
 	}
 	if p.memberAuthListen != "" {
+		host, _, err := splitHostPortLoose(p.memberAuthListen)
+		if err != nil || (host != "127.0.0.1" && host != "localhost") {
+			return nil, errors.New("MEMBER_AUTH_LISTEN must bind a loopback address: " + p.memberAuthListen)
+		}
 		authPath := strings.TrimSpace(os.Getenv("MEMBER_AUTH_KEY_FILE"))
 		authKey, err := os.ReadFile(authPath)
 		if authPath == "" || err != nil || len(authKey) < 32 {
@@ -140,15 +153,84 @@ func playbackSignature(key []byte, q url.Values) string {
 	return hmacSHA256Hex(key, msg)[:40]
 }
 
-// isGYPlaybackURL matches the Guangya STRM carriers the front rewrites.
-func isGYPlaybackURL(u *url.URL) bool {
-	if u == nil || u.Port() != "19120" {
+const (
+	// gyCarrierPort is the fixed port of Guangya STRM carrier URLs.
+	gyCarrierPort = "19120"
+	// defaultGYCarrierHosts mirrors the historical hard-coded carrier list:
+	// the docker bridge gy adapter (only /s) and the legacy public carrier
+	// host (also /s/<episode>.mkv, marked with the "/*" suffix).
+	defaultGYCarrierHosts = "172.17.0.1,101.42.104.195/*"
+)
+
+// gyCarrierHost is one allowlisted Guangya STRM carrier host. EpisodePaths
+// additionally accepts /s/<path> (the legacy /s/episode<id>.mkv carriers).
+type gyCarrierHost struct {
+	EpisodePaths bool
+}
+
+// parseGYCarrierHosts parses "host,host/*" entries. Hostnames are matched
+// case-insensitively; the "/*" suffix allows /s/<path> on that host.
+func parseGYCarrierHosts(raw string) (map[string]gyCarrierHost, error) {
+	hosts := map[string]gyCarrierHost{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		episodePaths := strings.HasSuffix(entry, "/*")
+		host := strings.ToLower(strings.TrimSuffix(entry, "/*"))
+		if !validCarrierHost(host) {
+			return nil, errors.New("invalid GY_STRM_HOSTS entry: " + entry)
+		}
+		hosts[host] = gyCarrierHost{EpisodePaths: episodePaths}
+	}
+	if len(hosts) == 0 {
+		return nil, errors.New("GY_STRM_HOSTS must list at least one host")
+	}
+	return hosts, nil
+}
+
+// validCarrierHost accepts plain DNS names and IPv4 literals only: no scheme,
+// port, path, wildcard or whitespace.
+func validCarrierHost(h string) bool {
+	if h == "" || len(h) > 253 {
 		return false
 	}
-	if u.Hostname() == "172.17.0.1" {
-		return u.Path == "/s"
+	for _, c := range h {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			return false
+		}
 	}
-	return u.Hostname() == "101.42.104.195" && (u.Path == "/s" || strings.HasPrefix(u.Path, "/s/"))
+	return true
+}
+
+// gyCarrierHostsFromEnv reads GY_STRM_HOSTS, falling back to
+// defaultGYCarrierHosts when unset or blank. A malformed value fails startup.
+func gyCarrierHostsFromEnv() (map[string]gyCarrierHost, error) {
+	raw := strings.TrimSpace(os.Getenv("GY_STRM_HOSTS"))
+	if raw == "" {
+		raw = defaultGYCarrierHosts
+	}
+	return parseGYCarrierHosts(raw)
+}
+
+// isGYPlaybackURL matches the Guangya STRM carriers the front rewrites.
+func (p *playbackFront) isGYPlaybackURL(u *url.URL) bool {
+	if u == nil || u.Port() != gyCarrierPort {
+		return false
+	}
+	hosts := p.gyHosts
+	if hosts == nil {
+		hosts, _ = parseGYCarrierHosts(defaultGYCarrierHosts)
+	}
+	entry, ok := hosts[strings.ToLower(u.Hostname())]
+	if !ok {
+		return false
+	}
+	if u.Path == "/s" {
+		return true
+	}
+	return entry.EpisodePaths && strings.HasPrefix(u.Path, "/s/")
 }
 
 func (p *playbackFront) rewrite115(raw, member string) (string, bool) {
@@ -201,7 +283,7 @@ func (p *playbackFront) gyEntries() (map[string]gyAllowEntry, error) {
 
 func (p *playbackFront) rewriteGY(raw, member string, now time.Time) (string, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || !isGYPlaybackURL(u) {
+	if err != nil || !p.isGYPlaybackURL(u) {
 		return "", false
 	}
 	key, err := os.ReadFile(filepath.Join(p.gyDir, "secret.key"))
@@ -256,7 +338,7 @@ func (p *playbackFront) rewrite(raw, member string) (signed string, managed bool
 	if p == nil || raw == "" || member == "" {
 		return "", false
 	}
-	if u, err := url.Parse(raw); err == nil && isGYPlaybackURL(u) {
+	if u, err := url.Parse(raw); err == nil && p.isGYPlaybackURL(u) {
 		if s, ok := p.rewriteGY(raw, member, time.Now()); ok {
 			return s, true
 		}
@@ -660,7 +742,9 @@ func startMemberAuthBridge(a *App, p *playbackFront) *http.Server {
 	}
 	host, _, err := splitHostPortLoose(p.memberAuthListen)
 	if err != nil || (host != "127.0.0.1" && host != "localhost") {
-		log.Fatalf("MEMBER_AUTH_LISTEN must bind a loopback address: %s", p.memberAuthListen)
+		// playbackFrontFromEnv already rejects non-loopback listeners.
+		log.Printf("member auth bridge disabled: MEMBER_AUTH_LISTEN must bind a loopback address: %s", p.memberAuthListen)
+		return nil
 	}
 	srv := &http.Server{Addr: p.memberAuthListen, Handler: p.memberAuthHandler(a), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 16 << 10}
 	go func() {

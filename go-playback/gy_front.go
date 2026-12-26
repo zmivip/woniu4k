@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,15 +14,102 @@ import (
 	"time"
 )
 
-func isGYURL(raw []byte) bool {
-	u, e := url.Parse(string(raw))
-	if e != nil || u.Port() != "19120" {
+const (
+	// gyCarrierPort is the fixed port of Guangya STRM carrier URLs.
+	gyCarrierPort = "19120"
+	// defaultGYSTRMHosts mirrors the historical hard-coded carrier list: the
+	// docker bridge gy adapter (only /s) and the legacy public carrier host
+	// (also /s/<episode>.mkv, marked with the "/*" suffix).
+	defaultGYSTRMHosts = "172.17.0.1,101.42.104.195/*"
+	// defaultP115CarrierHosts lists the 115 STRM carriers accepted by the
+	// verified fast-playback path (host:port form).
+	defaultP115CarrierHosts = "172.17.0.1:9100,127.0.0.1:9100"
+)
+
+// gyCarrierHost is one allowlisted Guangya STRM carrier host. episodePaths
+// additionally accepts /s/<path> (the legacy /s/episode<id>.mkv carriers).
+type gyCarrierHost struct {
+	episodePaths bool
+}
+
+// validCarrierHost accepts plain DNS names and IPv4 literals only: no scheme,
+// port, path, wildcard or whitespace.
+func validCarrierHost(h string) bool {
+	if h == "" || len(h) > 253 {
 		return false
 	}
-	if u.Hostname() == "172.17.0.1" {
-		return u.Path == "/s"
+	for _, c := range h {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			return false
+		}
 	}
-	return u.Hostname() == "101.42.104.195" && (u.Path == "/s" || strings.HasPrefix(u.Path, "/s/"))
+	return true
+}
+
+// parseGYCarrierHosts parses "host,host/*" entries. Hostnames are matched
+// case-insensitively; the "/*" suffix allows /s/<path> on that host. Invalid
+// entries are ignored.
+func parseGYCarrierHosts(raw string) map[string]gyCarrierHost {
+	hosts := map[string]gyCarrierHost{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		episodePaths := strings.HasSuffix(entry, "/*")
+		host := strings.ToLower(strings.TrimSuffix(entry, "/*"))
+		if !validCarrierHost(host) {
+			continue
+		}
+		hosts[host] = gyCarrierHost{episodePaths: episodePaths}
+	}
+	return hosts
+}
+
+// gyCarrierHosts reads GY_STRM_HOSTS, falling back to defaultGYSTRMHosts.
+func gyCarrierHosts() map[string]gyCarrierHost {
+	raw := strings.TrimSpace(os.Getenv("GY_STRM_HOSTS"))
+	if raw == "" {
+		raw = defaultGYSTRMHosts
+	}
+	return parseGYCarrierHosts(raw)
+}
+
+// p115CarrierHosts reads P115_CARRIER_HOSTS ("host:port,..."), falling back
+// to defaultP115CarrierHosts. Invalid entries are ignored.
+func p115CarrierHosts() map[string]bool {
+	raw := strings.TrimSpace(os.Getenv("P115_CARRIER_HOSTS"))
+	if raw == "" {
+		raw = defaultP115CarrierHosts
+	}
+	hosts := map[string]bool{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.ToLower(strings.TrimSpace(entry))
+		if entry == "" {
+			continue
+		}
+		host, port, err := net.SplitHostPort(entry)
+		if err != nil || port == "" || !validCarrierHost(host) {
+			continue
+		}
+		hosts[entry] = true
+	}
+	return hosts
+}
+
+func isGYURL(raw []byte) bool {
+	u, e := url.Parse(string(raw))
+	if e != nil || u.Port() != gyCarrierPort {
+		return false
+	}
+	entry, ok := gyCarrierHosts()[strings.ToLower(u.Hostname())]
+	if !ok {
+		return false
+	}
+	if u.Path == "/s" {
+		return true
+	}
+	return entry.episodePaths && strings.HasPrefix(u.Path, "/s/")
 }
 func rewriteGYURL(raw []byte, name, public string) []byte {
 	if !isGYURL(raw) {

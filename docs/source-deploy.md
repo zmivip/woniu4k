@@ -67,7 +67,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o ../playback/bin/playback .
 ```
 
-运行模式、环境变量与硬编码白名单见 [go-playback/README.md](../go-playback/README.md)。
+运行模式、环境变量与载体主机白名单（`GY_STRM_HOSTS` / `P115_CARRIER_HOSTS`）见 [go-playback/README.md](../go-playback/README.md)。
 
 ## 4. 测试
 

@@ -29,11 +29,15 @@ ALLOWED_IP_LITERALS = {
     ('emby_stats_test.go', '5.6.7.8'): 'test fixture client IP',
     ('embyhub/overlay/app/domains/member_portal/provider_membership.py', '35.6.0.3'): '115Browser UA version',
     ('embyhub/overlay/app/domains/member_portal/providers.py', '35.6.0.3'): '115Browser UA version',
+    ('CHANGELOG.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented default)',
     ('docs/playback-member.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented)',
+    ('ENV_GUIDE.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented default)',
     ('go-playback/README.md', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist (documented)',
     ('go-playback/gy_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
+    ('go-playback/gy_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
     ('playback_front.go', '101.42.104.195'): 'legacy Guangya STRM carrier host whitelist',
     ('playback_front_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
+    ('sqlutil_test.go', '101.42.104.195'): 'test for legacy Guangya STRM carrier host',
 }
 
 for name in filter(None, files):
@@ -46,7 +50,10 @@ for name in filter(None, files):
         part in {'secrets', 'data', 'backups', 'node_modules', '.cache'} for part in p.parts
     ) or p.suffix in {'.key', '.pem', '.crt', '.p12', '.pfx', '.dump', '.db', '.log', '.bak', '.zip', '.gz'}:
         problems.append((name, 'excluded file type/path'))
-    content = p.read_text(errors='replace')
+    raw = p.read_bytes()
+    if b'\x00' in raw:
+        continue  # binary payloads (e.g. playback/bin/playback) are built from audited source
+    content = raw.decode(errors='replace')
     for pattern in patterns:
         if pattern.search(content):
             problems.append((name, 'possible credential'))

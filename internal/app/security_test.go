@@ -330,7 +330,7 @@ func TestAPIKeyScopes(t *testing.T) {
 func TestCORSAllowlist(t *testing.T) {
 	t.Setenv("CORS_ORIGINS", "")
 	t.Setenv("PORTAL_URL", "")
-	for _, origin := range []string{"", "https://evil.example", "null", "http://154.23.160.58:10308"} {
+	for _, origin := range []string{"", "https://evil.example", "null", "http://portal.example:10308"} {
 		if corsOriginAllowed(origin) {
 			t.Fatalf("origin %q allowed by default", origin)
 		}
@@ -338,8 +338,8 @@ func TestCORSAllowlist(t *testing.T) {
 	if !corsOriginAllowed("emby-local://app") {
 		t.Fatal("desktop client origin rejected")
 	}
-	t.Setenv("PORTAL_URL", "http://154.23.160.58:10308/")
-	if !corsOriginAllowed("http://154.23.160.58:10308") || corsOriginAllowed("http://154.23.160.58:8097") {
+	t.Setenv("PORTAL_URL", "http://portal.example:10308/")
+	if !corsOriginAllowed("http://portal.example:10308") || corsOriginAllowed("http://portal.example:8097") {
 		t.Fatal("PORTAL_URL origin handling wrong")
 	}
 	t.Setenv("CORS_ORIGINS", "https://a.example, https://b.example/")

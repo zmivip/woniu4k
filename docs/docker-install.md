@@ -98,11 +98,11 @@ chmod 700 playback/shared/cookies playback/shared/member \
           playback/shared/member/bindings playback/state/gy/users
 ```
 
-适配器二进制 `playback/bin/playback` 不再随仓库入库，需从 GitHub Releases 下载对应架构的文件（将 `v0.1.0` 替换为最新版本号）：
+适配器二进制 `playback/bin/playback` 不再随仓库入库，需从 GitHub Releases 下载对应架构的文件（将 `v0.1.1` 替换为最新版本号）：
 
 ```bash
 curl -fL -o playback/bin/playback \
-  https://github.com/zmivip/woniu4k/releases/download/v0.1.0/playback-linux-amd64
+  https://github.com/zmivip/woniu4k/releases/download/v0.1.1/playback-linux-amd64
 chmod +x playback/bin/playback
 ```
 

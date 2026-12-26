@@ -85,6 +85,7 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
+	mux.HandleFunc("/stats", statsHandler())
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Forwarded-Proto") == "https" && (r.RemoteAddr[:min(len(r.RemoteAddr), 10)] == "127.0.0.1:") {
 			r.TLS = &tls.ConnectionState{}

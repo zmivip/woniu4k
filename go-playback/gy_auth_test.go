@@ -162,7 +162,7 @@ func TestGYStateBindAndHelpers(t *testing.T) {
 	}
 
 	now := time.Now()
-	if got := gyURLExpiry(&url.URL{}, now); !got.Equal(now.Add(20 * time.Second)) {
+	if got := gyURLExpiry(&url.URL{}, now); !got.Equal(now.Add(gyCacheTTL)) {
 		t.Fatalf("default expiry = %v", got)
 	}
 	exp := now.Add(5 * time.Second).Unix()

@@ -296,11 +296,14 @@ func TestMemberDisabledTokenRejected(t *testing.T) {
 
 func TestPlaybackStatusAndHealth(t *testing.T) {
 	adapter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/healthz" {
+		switch r.URL.Path {
+		case "/healthz":
+			w.Write([]byte(`{"ok":true}`))
+		case "/stats":
+			w.Write([]byte(`{"P115":{"CacheHits":3,"CacheMisses":1,"HitRate":0.75}}`))
+		default:
 			w.WriteHeader(404)
-			return
 		}
-		w.Write([]byte(`{"ok":true}`))
 	}))
 	defer adapter.Close()
 	a := testApp(t)
@@ -314,9 +317,14 @@ func TestPlaybackStatusAndHealth(t *testing.T) {
 	}
 	if m := st["P115"].(M); m["Configured"] != true || m["Healthy"] != true {
 		t.Fatalf("p115 status: %v", m)
+	} else if stats, ok := m["Stats"].(M); !ok || stats["P115"] == nil {
+		t.Fatalf("p115 stats missing: %v", m)
 	}
 	if m := st["Guangya"].(M); m["Configured"] != true || m["Healthy"] != false {
 		t.Fatalf("gy status: %v", m)
+	}
+	if pw, ok := st["Prewarm"].(M); !ok || pw["Concurrency"] != prewarmConcurrency || pw["Triggered"] != int64(0) {
+		t.Fatalf("prewarm status: %v", st["Prewarm"])
 	}
 	w := httptest.NewRecorder()
 	a.serve(w, httptest.NewRequest(http.MethodGet, "/health", nil))

@@ -1444,6 +1444,15 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 	}
 	respond(w, m)
 	flushResponse(w)
+	if a.playFront != nil && !u.API {
+		// Warm the adapter redirect cache for the detail page's selected
+		// source so pressing Play resolves from cache.
+		if sources, ok := m["MediaSources"].([]M); ok && len(sources) > 0 {
+			if signed, ok := sources[0]["Path"].(string); ok {
+				a.playFront.prewarm(signed)
+			}
+		}
+	}
 }
 func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool) {
 	a.normalizeBrowseTypes(r, latest)
@@ -1649,11 +1658,20 @@ func (a *App) playback(w http.ResponseWriter, r *http.Request, u User, i string)
 		}
 	}
 	sources := a.versionSources(x, r, u, false)
-	if a.playFront != nil {
-		for _, m := range sources {
-			if signed, ok := m["Path"].(string); ok {
-				a.playFront.prewarm(signed)
+	if a.playFront != nil && len(sources) > 0 {
+		// Prewarm only the source the client selected (MediaSourceId, else
+		// the first/default version) instead of every alternate version.
+		selected := sources[0]
+		if sid := strings.TrimSpace(q(r, "MediaSourceId")); sid != "" {
+			for _, m := range sources {
+				if m["Id"] == sid || m["ItemId"] == sid {
+					selected = m
+					break
+				}
 			}
+		}
+		if signed, ok := selected["Path"].(string); ok {
+			a.playFront.prewarm(signed)
 		}
 	}
 	respond(w, M{"MediaSources": sources, "PlaySessionId": id()})

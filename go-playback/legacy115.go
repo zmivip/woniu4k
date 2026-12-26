@@ -21,7 +21,9 @@ import (
 )
 
 const (
-	legacy115CacheTTL = 5 * time.Minute
+	// legacy115CacheTTL caches resolved 115 CDN URLs across plays and viewers;
+	// entries are always capped by the CDN URL's own t= expiry (minus 5s).
+	legacy115CacheTTL = 60 * time.Minute
 	legacy115CacheMax = 2048
 	legacy115API      = "https://proapi.115.com"
 )
@@ -163,10 +165,12 @@ func newLegacyShareResolver(key []byte, dir, endpoint string, client *http.Clien
 		if v, ok := cache.Load(cacheKey); ok {
 			c := v.(legacyCached)
 			if time.Now().Before(c.until) {
+				legacy115Stats.hit()
 				return c.target, nil
 			}
 			cache.Delete(cacheKey)
 		}
+		legacy115Stats.miss()
 		remember := func(target string) (string, error) {
 			count := 0
 			cache.Range(func(k, v interface{}) bool {
@@ -199,7 +203,9 @@ func newLegacyShareResolver(key []byte, dir, endpoint string, client *http.Clien
 				return "", ctx.Err()
 			}
 		}
+		start := time.Now()
 		target, err := fetch115ShareURL(ctx, client, endpoint, cookie, q)
+		legacy115Stats.observe(start, err == nil)
 		if err == nil {
 			target, err = remember(target)
 		}

@@ -80,9 +80,14 @@ func (s *gyUserState) bind(generation string) {
 	}
 }
 
+// Default lifetime of a cached Guangya direct URL when the provider does not
+// return an explicit expiry. Owned-file URLs stay valid long enough to cover
+// repeated range requests from the player.
+const gyCacheTTL = 60 * time.Second
+
 // Cap the short cache by the provider's explicit absolute expiry, if supplied.
 func gyURLExpiry(target *url.URL, now time.Time) time.Time {
-	expires := now.Add(20 * time.Second)
+	expires := now.Add(gyCacheTTL)
 	for _, key := range []string{"exp", "expires", "Expires", "expiry", "e"} {
 		if raw := target.Query().Get(key); raw != "" {
 			stamp, err := strconv.ParseInt(raw, 10, 64)
@@ -223,12 +228,17 @@ func (g *gyBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	state.bind(c.Generation)
 	if cached, ok := state.cache[index]; ok {
 		if time.Now().Before(cached.Expires) {
+			gyStats.hit()
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, cached.Target, http.StatusFound)
 			return
 		}
 		delete(state.cache, index)
 	}
+	gyStats.miss()
+	resolveStart := time.Now()
+	resolved := false
+	defer func() { gyStats.observe(resolveStart, resolved) }()
 	fid, e := g.owned(r.Context(), u, c, entry)
 	if e != nil {
 		logPlaybackError("", u, "guangya", "gy", "", entry.FID, 502, "cloud_listing_unavailable")
@@ -353,6 +363,7 @@ func (g *gyBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if time.Now().Before(expires) {
 		state.cache[index] = gyDirectURL{Target: target, FID: fid, Expires: expires}
 	}
+	resolved = true
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, target, http.StatusFound)
 }

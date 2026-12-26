@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,7 +27,21 @@ const (
 	// defaultP115STRMHosts mirrors the p115 adapter's P115_CARRIER_HOSTS
 	// default: only STRM carriers on this allowlist are rewritten.
 	defaultP115STRMHosts = "172.17.0.1:9100"
+	// prewarmTimeout bounds a single background adapter exchange. Cold 115
+	// share resolution and Guangya restores can exceed the old 4s budget.
+	prewarmTimeout = 8 * time.Second
+	// prewarmConcurrency caps simultaneous background exchanges so browsing
+	// many titles cannot flood the provider APIs.
+	prewarmConcurrency = 4
 )
+
+// prewarmStats counts background prewarm outcomes for /admin/status.
+type prewarmStats struct {
+	triggered atomic.Int64
+	succeeded atomic.Int64
+	failed    atomic.Int64
+	skipped   atomic.Int64
+}
 
 // playbackFront is the woniu4k port of the wn4k-playback front binary
 // (front.go / gy_front.go / front_stream.go). It rewrites managed STRM sources
@@ -74,6 +89,12 @@ type playbackFront struct {
 	gySecret     []byte
 	gySecretMod  time.Time
 	gySecretSize int64
+
+	prewarmOnce     sync.Once
+	prewarmSem      chan struct{}
+	prewarmMu       sync.Mutex
+	prewarmInflight map[string]struct{}
+	prewarmCounts   prewarmStats
 }
 
 type gyAllowlist struct {
@@ -521,15 +542,17 @@ func (p *playbackFront) adapterConfigured(signed string) bool {
 	return err == nil && p.adapterFor(u) != ""
 }
 
-// prewarm asks the local p115 adapter to resolve a signed stream URL in the
-// background so the client's first /s or stream request finds a warm redirect
-// cache. Failures are ignored; the real request retries synchronously.
+// prewarm asks the matching local adapter (p115 for /s, gy for /gy/s) to
+// resolve a signed stream URL in the background so the client's first stream
+// request finds a warm redirect cache. Duplicate in-flight prewarms for the
+// same member/file are coalesced and concurrency is bounded. Failures are
+// ignored; the real request retries synchronously.
 func (p *playbackFront) prewarm(signed string) {
 	if p == nil || signed == "" {
 		return
 	}
 	dest, err := url.Parse(signed)
-	if err != nil || (dest.Path != "/s" && !strings.HasPrefix(dest.Path, "/s/")) {
+	if err != nil {
 		return
 	}
 	endpoint := p.adapterFor(dest)
@@ -541,21 +564,81 @@ func (p *playbackFront) prewarm(signed string) {
 		return
 	}
 	local.Path, local.RawQuery = dest.Path, dest.RawQuery
+	target := local.String()
+	key := prewarmKey(dest)
+	p.prewarmOnce.Do(func() { p.prewarmSem = make(chan struct{}, prewarmConcurrency) })
+	p.prewarmMu.Lock()
+	if p.prewarmInflight == nil {
+		p.prewarmInflight = make(map[string]struct{})
+	}
+	if _, busy := p.prewarmInflight[key]; busy {
+		p.prewarmMu.Unlock()
+		return
+	}
+	p.prewarmInflight[key] = struct{}{}
+	p.prewarmMu.Unlock()
+	p.prewarmCounts.triggered.Add(1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer func() {
+			p.prewarmMu.Lock()
+			delete(p.prewarmInflight, key)
+			p.prewarmMu.Unlock()
+		}()
+		select {
+		case p.prewarmSem <- struct{}{}:
+			defer func() { <-p.prewarmSem }()
+		default:
+			p.prewarmCounts.skipped.Add(1)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), prewarmTimeout)
 		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, local.String(), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
+			p.prewarmCounts.failed.Add(1)
 			return
 		}
 		req.Header.Set("Accept-Encoding", "identity")
 		resp, err := p.client.Do(req)
 		if err != nil {
+			p.prewarmCounts.failed.Add(1)
 			return
 		}
 		discardBody(resp.Body, 1<<10)
 		closeQuietly(resp.Body)
+		if resp.StatusCode == http.StatusFound {
+			p.prewarmCounts.succeeded.Add(1)
+		} else {
+			p.prewarmCounts.failed.Add(1)
+		}
 	}()
+}
+
+// prewarmKey identifies the member/file behind a signed URL so repeated
+// rewrites with fresh exp/sig values still coalesce while in flight.
+func prewarmKey(dest *url.URL) string {
+	q := dest.Query()
+	if fid := q.Get("fid"); fid != "" {
+		return dest.Path + "|" + q.Get("u") + "|" + fid
+	}
+	return dest.Path + "?" + dest.RawQuery
+}
+
+func (p *playbackFront) prewarmSnapshot() M {
+	if p == nil {
+		return M{"Triggered": int64(0), "Succeeded": int64(0), "Failed": int64(0), "Skipped": int64(0), "InFlight": 0, "Concurrency": prewarmConcurrency}
+	}
+	p.prewarmMu.Lock()
+	inflight := len(p.prewarmInflight)
+	p.prewarmMu.Unlock()
+	return M{
+		"Triggered":   p.prewarmCounts.triggered.Load(),
+		"Succeeded":   p.prewarmCounts.succeeded.Load(),
+		"Failed":      p.prewarmCounts.failed.Load(),
+		"Skipped":     p.prewarmCounts.skipped.Load(),
+		"InFlight":    inflight,
+		"Concurrency": prewarmConcurrency,
+	}
 }
 
 // resolveStream exchanges a signed URL for a CDN location through the local
@@ -855,12 +938,41 @@ func (a *App) playbackStatus(ctx context.Context) M {
 		"MemberDataDir":    p.memberDataDir,
 		"CookieDir":        p.cookieDir,
 		"GuangyaDir":       p.gyUsersDir,
+		"Prewarm":          p.prewarmSnapshot(),
 	}
 	type result struct {
 		key string
 		val M
 	}
 	ch := make(chan result, 2)
+	// adapterStats fetches the loopback-only adapter counters (/stats).
+	// Missing or malformed responses are omitted rather than failing status.
+	adapterStats := func(endpoint string) M {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "http" || u.Host == "" {
+			return nil
+		}
+		u.Path, u.RawQuery, u.Fragment = "/stats", "", ""
+		client := &http.Client{Timeout: 1200 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		if err != nil {
+			return nil
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil
+		}
+		defer closeQuietly(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			discardBody(resp.Body, 1024)
+			return nil
+		}
+		var out M
+		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out) != nil {
+			return nil
+		}
+		return out
+	}
 	probe := func(key, endpoint string) {
 		if endpoint == "" {
 			ch <- result{key, M{"Configured": false, "Healthy": false}}
@@ -885,7 +997,13 @@ func (a *App) playbackStatus(ctx context.Context) M {
 		}
 		discardBody(resp.Body, 1024)
 		closeQuietly(resp.Body)
-		ch <- result{key, M{"Configured": true, "Healthy": resp.StatusCode == http.StatusOK}}
+		val := M{"Configured": true, "Healthy": resp.StatusCode == http.StatusOK}
+		if val["Healthy"] == true {
+			if stats := adapterStats(endpoint); stats != nil {
+				val["Stats"] = stats
+			}
+		}
+		ch <- result{key, val}
 	}
 	go probe("P115", p.p115Local)
 	go probe("Guangya", p.gyLocal)

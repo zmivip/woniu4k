@@ -244,6 +244,15 @@ func (a *App) preloadNext(x Item, r *http.Request) {
 	n, e := readItem(a.db.QueryRow("SELECT "+cols+" FROM items WHERE kind='Episode' AND (parent=? OR parent IN (SELECT id FROM items WHERE parent=? AND kind='Season')) AND (season>? OR (season=? AND episode>?)) ORDER BY season,episode,id LIMIT 1", series, series, x.Season, x.Season, x.Episode))
 	if e == nil {
 		a.queueProbe(n, token(r), r.UserAgent(), false, true)
+		if a.playFront != nil && r != nil {
+			// Also warm the next episode's playback redirect so auto-advance
+			// starts without a cold adapter exchange.
+			if u, authErr := a.auth(r); authErr == nil && !u.API {
+				if signed := a.playbackPath(n, u); signed != "" {
+					a.playFront.prewarm(signed)
+				}
+			}
+		}
 	}
 }
 

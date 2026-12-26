@@ -12,6 +12,7 @@
 - **超时与性能**（#8/#9/#10）：播放前端访问适配器的 HTTP 客户端超时由 150 秒降至 45 秒（低于服务端 60 秒 `WriteTimeout`）；光鸭 `episodes.json` 建立 `(code,fid,size)` 索引实现 O(1) 查找，`secret.key` 按 mtime/size 缓存；数据库备份目录支持 `BACKUP_DIR` 覆盖（默认 `/app/backups`），`/admin/status` 的 `Database` 更正为 `PostgreSQL`。
 - **配置与文档**：compose 两份编排、`.env.example`、`ENV_GUIDE.md`、`docs/playback-member.md`、`docs/docker-install.md` 同步新增 `P115_STRM_HOSTS`、`CORS_ORIGINS`、`TOKEN_BIND_DEVICE`、`BACKUP_DIR` 说明。
 - **测试**：新增 `internal/app/security_test.go`（账号退避与 IP 限流、令牌 TTL/续期/设备绑定、API Key 范围与密码下限、CORS 白名单、托管源 502、DTO 路径隐藏、`P115_STRM_HOSTS` 解析、备份目录与状态、光鸭缓存重载）；`go-playback/p115_test.go` 增加 `exp` 过期/篡改/非法与旧签名兼容用例；更新受影响的旧断言与夹具。
+- 发布 `v0.1.2`：GitHub Release 更新 `playback-linux-amd64` / `playback-linux-arm64` / `SHA256SUMS`（适配器新增签名 `exp` 校验，升级时请先替换适配器二进制再重建主服务），GHCR 同步 `0.1.2` / `0.1` 镜像标签。
 
 ## 2026-12-26 — 缩短 115 换链延迟（连接复用、缓存与预取）
 

@@ -1,5 +1,10 @@
 # 更新日志
 
+## 2026-12-26 — 补齐 go-playback 单元测试
+
+- 新增 8 个测试文件、25 个测试函数（合计 9 个文件、31 个测试函数，约 1655 行）：`binding_test.go`（Cookie XOR/加密绑定/历史快照与失败不改旧绑定）、`legacy115_test.go`（解密绑定、mock 115 上游、缓存与错误路径）、`p115_test.go`（验签、模式、302/代理、Range 透传、上游失败映射）、`front_test.go`（115/光鸭混合响应换链改写、签名互验、缓存命中后重校验会员状态）、`gy_auth_test.go`（光鸭 `authorized` 验签/过期/授权、绑定代次缓存失效）、`stream_test.go`（`localStreamResolver` 路由与跨源/回环校验）、`bridge_test.go`（授权桥配置校验、`bridgeMemberGate`、`memberGate`）、`portal_test.go`（旧门户会话、注册登录、`/bind/cookie` 绑定流程与管理员路由）。
+- 全部测试仅使用 `httptest` 与临时目录，不依赖数据库或外网；`gofmt`、`go vet`、`errcheck`、`go test -count=1 ./...` 均通过。
+
 ## 2026-12-26 — 管理员播放开关
 
 - 新增管理员播放开关（默认仍禁止管理员播放）：环境变量 `ALLOW_ADMIN_PLAY=1/true/yes/on`（优先）或设置项 `allow_admin_play`（`PUT /admin/site {"AllowAdminPlay": true}`，`GET /admin/site` 返回当前值）；开启后管理员通过适配器授权桥仍需绑定对应网盘凭据。
@@ -8,7 +13,7 @@
 
 ## 2026-12-26 — 版本发布、二进制移出仓库与 gofmt 检查
 
-- 发布流程：新增 `.github/workflows/release.yml`，推送 `v*` 标签时用 Go 1.27 构建 `playback-linux-amd64` / `playback-linux-arm64`（附 `SHA256SUMS`）并自动创建 GitHub Release；`docker-image.yml` 在标签推送时追加 semver 镜像标签（`vX.Y.Z`、`vX.Y`），`latest` 与日期标签仅在默认分支更新。
+- 发布流程：新增 `.github/workflows/release.yml`，推送 `v*` 标签时用 Go 1.27 构建 `playback-linux-amd64` / `playback-linux-arm64`（附 `SHA256SUMS`）并自动创建 GitHub Release；`docker-image.yml` 在标签推送时追加 semver 镜像标签（`X.Y.Z`、`X.Y`，首个 Release 为 `0.1.0` / `0.1`），`latest` 与日期标签仅在默认分支更新。
 - 适配器二进制 `playback/bin/playback` 移出 Git 跟踪（`.gitignore` 忽略整个 `playback/`），改由 GitHub Releases 分发；文档（README、`docs/docker-install.md`、`docs/playback-member.md`、`docs/source-deploy.md`、`ENV_GUIDE.md`、`go-playback/README.md`）更新为「Releases 下载或源码编译」。
 - gofmt：格式化 11 个 Go 文件，`publish.yml` 新增 `Check gofmt` 步骤（`gofmt -l .` 非空即失败）。
 

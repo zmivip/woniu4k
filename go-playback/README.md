@@ -1,6 +1,6 @@
 # go-playback（播放适配器完整源码）
 
-本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（19 个 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2882 行，另有 `gy_front_test.go` 单元测试），与 GitHub Releases 发布的 `playback-linux-amd64` / `playback-linux-arm64` 二进制同源：
+本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（19 个非测试 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2882 行；另有 9 个 `*_test.go`、31 个测试函数），与 GitHub Releases 发布的 `playback-linux-amd64` / `playback-linux-arm64` 二进制同源：
 
 - 来源：`wn4k-playback-20261221.tar.gz` 中的 `opt/embypulse-member-release/go-playback/`。
 - 适配器二进制不入库，由 `.github/workflows/release.yml` 在推送 `v*` 标签时用 Go 1.27.0 构建 `playback-linux-amd64` / `playback-linux-arm64` 并附 `SHA256SUMS` 上传到 GitHub Release（包含 `GY_STRM_HOSTS` / `P115_CARRIER_HOSTS` 白名单支持与忽略错误处理收敛）；历史上入库二进制（已移出仓库）的 sha256 为 `dc12b62735c136e3908619e2bbd5ba976787c162da7dabccbf0a39d3baf8e3eb`（更早为 `c4428ca8e9a8112286ae647b14921d7d78098b6b58ec057401cfb15bf7b57e3e`、`630e94be32b2366107d78685a7df7592305c640495a9d853fa87c80a66d0b32e`）。
@@ -25,11 +25,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
 
 首次构建需联网下载依赖（`GOPROXY` 默认 `https://proxy.golang.org,direct`，国内可设 `GOPROXY=https://goproxy.cn,direct`）。仓库根目录的 `Dockerfile` 只构建主服务 `woniu4k`，不编译本目录；部署时直接把 `playback/bin/playback` bind mount 到 sidecar 容器。已在 Go 1.27.0 下验证 `linux/amd64` 与 `linux/arm64` 交叉编译均可通过（`-ldflags "-s -w"` 为可选裁剪，不加也可正常运行）。
 
-单元测试（不需要数据库）：
+单元测试（不需要数据库，不访问外部网络；使用 `httptest` 与临时目录）：
 
 ```bash
 cd go-playback && go test -count=1 ./...
 ```
+
+覆盖范围：光鸭/115 载体白名单与签名改写（`gy_front_test.go`、`front_test.go`，含混合响应的 115/光鸭换链改写、缓存命中后重新校验身份）；115 Cookie 加密绑定与历史快照（`binding_test.go`）；`legacyShareResolver` 解密 Cookie、调用 mock 上游与缓存（`legacy115_test.go`）；`p115` 处理器验签/模式/302/代理与上游失败（`p115_test.go`）；授权桥 `playbackBridgeFromEnv`、`bridgeMemberGate`、`memberGate`（`bridge_test.go`）；光鸭 `authorized` 验签与绑定代次缓存失效（`gy_auth_test.go`）；本地适配器路由 `localStreamResolver`（`stream_test.go`）；旧门户会话、注册登录与 `/bind/cookie` 绑定流程（`portal_test.go`）。
 
 ## 运行模式（`SERVICE_MODE`）
 

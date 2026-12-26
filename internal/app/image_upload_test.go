@@ -12,7 +12,7 @@ import (
 
 func TestImageUploadCompatibility(t *testing.T) {
 	a, _, _ := catalogFixture(t)
-	if _, err := a.db.Exec("INSERT INTO api_keys VALUES('cover-key','NanShare',?,?)", digest("cover-key"), time.Now().Unix()); err != nil {
+	if _, err := a.db.Exec("INSERT INTO api_keys VALUES('cover-key','NanShare',?,?,'read,user,scan')", digest("cover-key"), time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
 	var img bytes.Buffer

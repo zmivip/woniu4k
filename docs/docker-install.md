@@ -253,7 +253,7 @@ docker compose up -d
 
 ### 10.1 数据库备份
 
-运行镜像自带 PostgreSQL 17 客户端（`pg_dump` / `pg_restore` / `psql`），备份文件写入 `/app/backups`（即 `woniu4k_app-backups` 卷，容器内见 `/admin/tasks` 的 `BackupDir` 与最近 14 个文件）：
+运行镜像自带 PostgreSQL 17 客户端（`pg_dump` / `pg_restore` / `psql`），备份文件写入 `BACKUP_DIR`（默认 `/app/backups`，即 `woniu4k_app-backups` 卷，容器内见 `/admin/tasks` 的 `BackupDir` 与最近 14 个文件）：
 
 - 触发一次备份：调用 `POST /admin/backup`（管理员 Token），或手动执行：
 

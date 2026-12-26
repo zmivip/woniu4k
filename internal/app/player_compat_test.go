@@ -18,9 +18,18 @@ func TestPlayerDiscovery(t *testing.T) {
 			}
 		}
 	}
+	req := httptest.NewRequest("OPTIONS", "/emby/Users/AuthenticateByName", nil)
+	req.Header.Set("Origin", "emby-local://app")
+	req.Header.Set("Access-Control-Request-Private-Network", "true")
 	w := httptest.NewRecorder()
+	a.serve(w, req)
+	if w.Code != 204 || w.Header().Get("Access-Control-Allow-Origin") != "emby-local://app" || w.Header().Get("Access-Control-Allow-Credentials") != "true" || w.Header().Get("Access-Control-Allow-Private-Network") != "true" {
+		t.Fatal(w)
+	}
+	// Requests without an allowlisted Origin receive no CORS grant.
+	w = httptest.NewRecorder()
 	a.serve(w, httptest.NewRequest("OPTIONS", "/emby/Users/AuthenticateByName", nil))
-	if w.Code != 204 || w.Header().Get("Access-Control-Allow-Origin") != "*" {
+	if w.Code != 204 || w.Header().Get("Access-Control-Allow-Origin") != "" || w.Header().Get("Access-Control-Allow-Private-Network") != "" {
 		t.Fatal(w)
 	}
 }

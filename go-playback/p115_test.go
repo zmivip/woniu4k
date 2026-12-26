@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func signedP115Query(key []byte, u, code, pwd, fid, mode string) string {
@@ -74,6 +76,65 @@ func TestP115RejectsInvalidRequests(t *testing.T) {
 	}
 	if resolved != 0 {
 		t.Fatalf("resolver called %d times for rejected requests", resolved)
+	}
+}
+
+func TestP115SignatureExpiry(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	resolved := 0
+	h := newP115(key, func(context.Context, string, url.Values) (string, error) {
+		resolved++
+		return "https://cdn.example/file", nil
+	})
+	withExp := func(exp string) string {
+		q := url.Values{}
+		q.Set("u", "alice")
+		q.Set("code", "c")
+		q.Set("pwd", "p")
+		q.Set("fid", "1")
+		q.Set("size", "123")
+		q.Set("mode", "302")
+		if exp != "" {
+			q.Set("exp", exp)
+		}
+		q.Set("sig", signature(key, q))
+		return "/s?" + q.Encode()
+	}
+	future := time.Now().Add(time.Hour).Unix()
+	// A valid future exp is accepted, and exp is part of the signed message.
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", withExp(strconv.FormatInt(future, 10)), nil))
+	if w.Code != 302 {
+		t.Fatalf("valid exp rejected: %d %s", w.Code, w.Body.String())
+	}
+	// Tampering with exp after signing invalidates the signature.
+	tampered, _ := url.Parse(withExp(strconv.FormatInt(future, 10)))
+	q := tampered.Query()
+	q.Set("exp", strconv.FormatInt(future+3600, 10))
+	tampered.RawQuery = q.Encode()
+	// Expired (beyond the 60s clock grace) and malformed exp values are rejected.
+	before := resolved
+	for _, tc := range []struct{ name, target string }{
+		{"tampered exp", tampered.String()},
+		{"expired", withExp(strconv.FormatInt(time.Now().Add(-2*time.Minute).Unix(), 10))},
+		{"malformed exp", withExp("not-a-number")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", tc.target, nil))
+			if w.Code != 403 {
+				t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
+			}
+		})
+	}
+	if resolved != before {
+		t.Fatalf("resolver called for rejected exp requests")
+	}
+	// Legacy signed URLs without exp remain accepted during rollout.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", withExp(""), nil))
+	if w.Code != 302 {
+		t.Fatalf("legacy signature rejected: %d %s", w.Code, w.Body.String())
 	}
 }
 

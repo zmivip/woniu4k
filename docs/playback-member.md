@@ -22,6 +22,8 @@ woniu4k（:8097）
 - 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），适配器与授权桥只监听 `127.0.0.1`，不额外暴露端口。
 - **115 改写**：`front` 把 Emby 响应中 `http://172.17.0.1:9100/s?...&u=__ME__...` 的地址改写为 `PUBLIC_STREAM_BASE/s?...&u=<会员名>&mode=302&sig=HMAC(...)`；`woniu4k-p115` 验签、调授权桥、解密 115 Cookie，向 `proapi.115.com` 换取 302 直链。
 - **光鸭改写**：把 `http://172.17.0.1:19120/s?...`（兼容历史主机 `101.42.104.195:19120/s...` 与 `/s/episode<id>.mkv` 形态）按 `episodes.json` 反查分享信息，改写为 `PUBLIC_STREAM_BASE/gy/s?...&sig=...&play=...&exp=...`（有效期 6 小时）；`woniu4k-gy` 验签、查白名单、调授权桥、用光鸭 token 换取 302 直链。可改写的光鸭载体主机由 `GY_STRM_HOSTS` 控制（默认 `172.17.0.1,101.42.104.195/*`），不在列表内的主机不会生成签名地址。
+- **115 签名有效期**：主服务生成的 115 签名地址附带 `exp`（6 小时），`woniu4k-p115` 验签后校验过期（允许 60 秒时钟误差）；未带 `exp` 的旧签名仍被接受以兼容滚动升级。若适配器未升级而主服务已带 `exp`，旧适配器会把 `exp` 计入签名消息导致验签失败，因此升级时请先替换适配器二进制再重建主服务。
+- **不回退原始地址**：托管源（`u=__ME__` 的 115 分享或光鸭载体）在改写关闭、载体不在白名单、无会员身份（如 API Key）或适配器不可用时统一返回 502「播放源暂不可用」，不再 302 到原始载体地址。
 - **适配器二进制**：`playback/bin/playback` 是 `go-playback/` 的构建产物，从 GitHub Releases 下载对应架构（`playback-linux-amd64` / `playback-linux-arm64`）或由源码编译，见 [go-playback/README.md](../go-playback/README.md)。
 - **授权桥**：完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile` 保存禁用状态），不依赖额外的 Python 容器或 SQLite。
 
@@ -108,6 +110,7 @@ docker compose -f compose.source.yaml up -d   # 源码部署
 | `GY_DIR` | 无 | 光鸭数据目录（`secret.key`、`episodes.json`、`users/`），compose 固定为 `/app/playback/gy` |
 | `GY_STRM_HOSTS` | `172.17.0.1,101.42.104.195/*` | 光鸭 STRM 载体主机白名单（逗号分隔，端口固定 `19120`）；`host` 仅允许 `/s`，`host/*` 额外允许 `/s/<路径>`；格式错误会导致启动失败。主服务与 `woniu4k-gy` sidecar 共用 |
 | `P115_CARRIER_HOSTS` | `172.17.0.1:9100,127.0.0.1:9100` | 仅 `woniu4k-p115` sidecar（`go-playback`）读取：除 `EMBY_UPSTREAM` 同源外额外允许的 115 STRM 来源（`host:port` 逗号分隔）；非法条目会被忽略 |
+| `P115_STRM_HOSTS` | `172.17.0.1:9100` | 主服务改写 115 STRM（`u=__ME__`）时的载体主机白名单（`host:port` 逗号分隔）；不在列表内的载体视为不可签名（返回 502，不回退原始地址）；格式错误会导致启动失败 |
 | `P115_LOCAL_URL` | 无 | 115 适配器地址（`http://127.0.0.1:19410`） |
 | `GY_LOCAL_URL` | 无 | 光鸭适配器地址（`http://127.0.0.1:19420`） |
 | `MEMBER_AUTH_LISTEN` | 空（不启用） | 授权桥监听地址，必须为回环地址（`127.0.0.1:19409`） |

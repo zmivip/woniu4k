@@ -1,5 +1,18 @@
 # 更新日志
 
+## 2026-12-26 — 安全加固（按代码审核报告逐项修复）
+
+- **托管播放不回退原始地址**（#2）：`/Videos/{id}/stream` 在改写关闭、载体不在白名单、API Key 请求或适配器不可用时，对 115（`u=__ME__`）与光鸭载体源统一返回 502「播放源暂不可用」，不再 302 暴露原始载体地址；非托管普通 STRM 行为不变。
+- **DTO 不再泄露本地路径**（#3）：`/Items/{id}/Ancestors` 与合集/BoxSet 列表对普通会员改用 `viewerDTO`（删除 `Path`，`MediaSources` 走签名/网关地址）；API Key 保持完整 DTO。
+- **115 签名增加有效期**（#1）：主服务生成的 115 签名地址附带 6 小时 `exp` 并参与 HMAC 消息（`...|exp`），`go-playback/p115.go` 验签后校验过期（60 秒时钟误差）；不带 `exp` 的旧签名继续兼容。升级顺序为先替换适配器二进制，再重建主服务。
+- **115 载体白名单**（#12）：主服务新增 `P115_STRM_HOSTS`（默认 `172.17.0.1:9100`，`host:port` 逗号分隔，格式错误启动失败）；不在白名单的 `u=__ME__` 源视为托管但不可签名（502）。
+- **CORS 收敛**（#4）：新增 `corsOriginAllowed`，仅对 `emby-local://app`、`PORTAL_URL` 来源与 `CORS_ORIGINS` 列表（`*` 显式恢复全开）下发 `Access-Control-Allow-Origin`（回显具体 Origin）；`Access-Control-Allow-Private-Network` 仅在请求携带 `Access-Control-Request-Private-Network: true` 时返回；所有响应带 `Vary: Origin`。
+- **登录与令牌**（#5/#6）：登录失败同时按 IP（15 次/分钟）与账号退避（连续 5 次后 30 秒起指数退避，上限 5 分钟，成功清零）；登录令牌有效期 30 天缩短为 7 天，剩余不足 3.5 天时请求自动滑动续期；新增 `TOKEN_BIND_DEVICE=1` 可选设备绑定校验（默认关闭，未带 `DeviceId` 的请求放行）。
+- **API Key 权限范围**（#11）：`api_keys` 新增 `scopes` 列（`read`/`user`/`scan`，默认 `read`；历史密钥与 `BOOTSTRAP_API_KEY` 为 `read,user,scan` 保持兼容）。`read` 仅读媒体与播放；`user` 管理用户/改密/策略/设备/会话；`scan` 刷新媒体库、合集维护与封面上传；`/System/Restart` 仅限管理员账号。管理员或 `user` 范围代设密码最短长度由 1 收紧为 6 字节。`GET/POST /admin/keys` 返回并接受 `Scopes`。
+- **超时与性能**（#8/#9/#10）：播放前端访问适配器的 HTTP 客户端超时由 150 秒降至 45 秒（低于服务端 60 秒 `WriteTimeout`）；光鸭 `episodes.json` 建立 `(code,fid,size)` 索引实现 O(1) 查找，`secret.key` 按 mtime/size 缓存；数据库备份目录支持 `BACKUP_DIR` 覆盖（默认 `/app/backups`），`/admin/status` 的 `Database` 更正为 `PostgreSQL`。
+- **配置与文档**：compose 两份编排、`.env.example`、`ENV_GUIDE.md`、`docs/playback-member.md`、`docs/docker-install.md` 同步新增 `P115_STRM_HOSTS`、`CORS_ORIGINS`、`TOKEN_BIND_DEVICE`、`BACKUP_DIR` 说明。
+- **测试**：新增 `internal/app/security_test.go`（账号退避与 IP 限流、令牌 TTL/续期/设备绑定、API Key 范围与密码下限、CORS 白名单、托管源 502、DTO 路径隐藏、`P115_STRM_HOSTS` 解析、备份目录与状态、光鸭缓存重载）；`go-playback/p115_test.go` 增加 `exp` 过期/篡改/非法与旧签名兼容用例；更新受影响的旧断言与夹具。
+
 ## 2026-12-26 — 缩短 115 换链延迟（连接复用、缓存与预取）
 
 - `go-playback/legacy115.go` / `main.go`：新增 `legacyShareHTTPClient`，为 115 API 启用长连接池（`IdleConnTimeout` 5 分钟、`MaxIdleConnsPerHost` 8）与 TLS 会话缓存（115 仅支持 TLS 1.2，复用会话可省一次握手 RTT）；p115 模式启动时由 `keepLegacy115Warm` 每 30 秒轻量保活连接，避免首播重新握手；换链结果缓存由 20 秒延长到 5 分钟（仍以 CDN URL 的 `t` 过期时间减 5 秒为上限）；新增按 cache key 的并发去重（singleflight），同一分享的并发 HEAD/GET 只发起一次 115 请求；上游请求抽为 `fetch115ShareURL`。

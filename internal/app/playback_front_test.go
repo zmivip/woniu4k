@@ -53,9 +53,22 @@ func TestPlaybackFrontRewrite115URL(t *testing.T) {
 	if q.Get("u") != "alice" || q.Get("mode") != "302" || q.Get("code") != "abc123" || q.Get("pwd") != "9z9z" || q.Get("fid") != "555" || q.Get("cid") != "12" || q.Get("size") != "1024" {
 		t.Fatalf("query not preserved: %v", q)
 	}
-	// Cross-implementation reference: HMAC-SHA256(key, "alice|abc123|9z9z|555|12")[:40].
-	if q.Get("sig") != "71804021608adcf2e6d939fb5c56aa5519596f50" {
-		t.Fatalf("unexpected sig %q", q.Get("sig"))
+	// Cross-implementation reference: HMAC-SHA256(key, "alice|abc123|9z9z|555|12|<exp>")[:40].
+	exp, err := strconv.ParseInt(q.Get("exp"), 10, 64)
+	if err != nil || exp <= time.Now().Unix() || exp > time.Now().Add(p115SignedTTL+time.Minute).Unix() {
+		t.Fatalf("unexpected exp %q", q.Get("exp"))
+	}
+	if want := hmacSHA256Hex([]byte(testStreamKey), "alice|abc123|9z9z|555|12|"+q.Get("exp"))[:40]; q.Get("sig") != want {
+		t.Fatalf("unexpected sig %q, want %q", q.Get("sig"), want)
+	}
+	// Legacy signatures without exp keep the historical message format.
+	legacy := url.Values{"u": {"alice"}, "code": {"abc123"}, "pwd": {"9z9z"}, "fid": {"555"}, "cid": {"12"}}
+	if got := playbackSignature([]byte(testStreamKey), legacy); got != "71804021608adcf2e6d939fb5c56aa5519596f50" {
+		t.Fatalf("legacy sig %q", got)
+	}
+	// Carriers outside P115_STRM_HOSTS are managed but never rewritten.
+	if s, managed := p.rewrite("http://10.0.0.9:9100/s?u=__ME__&code=abc123&pwd=9z9z&fid=555&cid=12&mode=302", "alice"); !managed || s != "" {
+		t.Fatalf("off-allowlist 115 carrier rewritten: managed=%v signed=%q", managed, s)
 	}
 	for _, other := range []string{
 		"http://172.17.0.1:9100/s?u=bob&code=abc123&pwd=9z9z&fid=555&cid=12&mode=302",
@@ -143,7 +156,7 @@ func TestPlaybackFrontStreamThroughAdapter(t *testing.T) {
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://cdn.example/video.mp4?sign=abc" {
 		t.Fatalf("status=%d location=%q", w.Code, w.Header().Get("Location"))
 	}
-	if gotPath != "/s" || !strings.Contains(gotQuery, "u=alice") || !strings.Contains(gotQuery, "sig=71804021608adcf2e6d939fb5c56aa5519596f50") {
+	if gotPath != "/s" || !strings.Contains(gotQuery, "u=alice") || !strings.Contains(gotQuery, "sig=") || !strings.Contains(gotQuery, "exp=") {
 		t.Fatalf("adapter request wrong: %s?%s", gotPath, gotQuery)
 	}
 	if gotMethod != "GET" || leakedToken != "" {
@@ -241,7 +254,7 @@ func TestPlaybackFrontViewerSourcePath(t *testing.T) {
 	r := httptest.NewRequest("GET", "http://server:7799/Items/i1", nil)
 	src := a.versionSources(x, r, User{ID: "u1", Name: "alice"}, false)[0]
 	path, _ := src["Path"].(string)
-	if !strings.HasPrefix(path, "https://play.example/s?") || !strings.Contains(path, "u=alice") || !strings.Contains(path, "sig=71804021608adcf2e6d939fb5c56aa5519596f50") {
+	if !strings.HasPrefix(path, "https://play.example/s?") || !strings.Contains(path, "u=alice") || !strings.Contains(path, "sig=") || !strings.Contains(path, "exp=") {
 		t.Fatalf("Path not rewritten: %q", path)
 	}
 	if ds, _ := src["DirectStreamUrl"].(string); !strings.HasPrefix(ds, "/Videos/i1/stream.") || strings.Contains(ds, "play.example") {

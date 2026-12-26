@@ -19,7 +19,7 @@ var processStartedAt = time.Now()
 
 // opsBackupDir matches backup()'s output directory; a variable so tests can
 // point it at a temporary directory.
-var opsBackupDir = "/app/backups"
+var opsBackupDir = backupDir()
 
 type opsCPU struct {
 	total, idle, proc uint64

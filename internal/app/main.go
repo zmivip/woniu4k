@@ -53,6 +53,7 @@ type App struct {
 	playing       sync.Mutex
 	loginMu       sync.Mutex
 	attempts      map[string][]time.Time
+	loginFails    map[string]*loginFailState
 	serverID      string
 	playFront     *playbackFront
 	member        *memberCenter
@@ -68,7 +69,66 @@ type User struct {
 	Max    int
 	API    bool
 	Device string
+	Scopes string
 }
+
+type loginFailState struct {
+	count int
+	last  time.Time
+	until time.Time
+}
+
+const (
+	tokenTTL         = 7 * 24 * time.Hour
+	tokenRenewWindow = tokenTTL / 2
+	loginIPLimit     = 15
+	loginFailFree    = 5
+	loginFailWindow  = 15 * time.Minute
+)
+
+// apiScope reports whether an API key carries the named scope (read is the
+// implicit base capability; user and scan must be granted explicitly).
+func (u User) apiScope(scope string) bool {
+	if !u.API {
+		return false
+	}
+	for _, s := range strings.Split(u.Scopes, ",") {
+		if strings.TrimSpace(s) == scope {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizeAPIKeyScopes validates a comma-separated scope list. Empty input
+// defaults to read-only; unknown scopes are rejected.
+func normalizeAPIKeyScopes(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "read", nil
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, s := range strings.Split(raw, ",") {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if s == "" {
+			continue
+		}
+		if s != "read" && s != "user" && s != "scan" {
+			return "", errors.New("无效的权限范围：" + s)
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return "read", nil
+	}
+	return strings.Join(out, ","), nil
+}
+
+func tokenDeviceBindingEnabled() bool { return envOn("TOKEN_BIND_DEVICE") }
 
 func id() string {
 	b := make([]byte, 16)
@@ -135,7 +195,7 @@ func (a *App) init() {
 		var initialized string
 		e := a.db.QueryRow("SELECT v FROM settings WHERE k='key_initialized'").Scan(&initialized)
 		if e == sql.ErrNoRows {
-			_, e = a.db.Exec("INSERT INTO api_keys VALUES(?,?,?,?) ON CONFLICT DO NOTHING", id(), "NanShare", digest(k), time.Now().Unix())
+			_, e = a.db.Exec("INSERT INTO api_keys(id,name,hash,created,scopes) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", id(), "NanShare", digest(k), time.Now().Unix(), "read,user,scan")
 			must(e)
 			_, e = a.db.Exec("INSERT INTO settings VALUES('key_initialized','1')")
 			must(e)
@@ -249,24 +309,105 @@ func (a *App) pruneAttemptsLocked(now time.Time) {
 			a.attempts[key] = keep
 		}
 	}
+	for key, st := range a.loginFails {
+		if now.Sub(st.last) > loginFailWindow && !now.Before(st.until) {
+			delete(a.loginFails, key)
+		}
+	}
 }
+
+// recordLoginFailure records a failed credential check against both the client
+// IP bucket and the account backoff state.
+func (a *App) recordLoginFailure(ip, username string, now time.Time) {
+	a.loginMu.Lock()
+	defer a.loginMu.Unlock()
+	a.pruneAttemptsLocked(now)
+	if a.attempts == nil {
+		a.attempts = map[string][]time.Time{}
+	}
+	recent := make([]time.Time, 0, len(a.attempts[ip])+1)
+	for _, t := range a.attempts[ip] {
+		if now.Sub(t) < time.Minute {
+			recent = append(recent, t)
+		}
+	}
+	a.attempts[ip] = append(recent, now)
+	if username == "" {
+		return
+	}
+	if a.loginFails == nil {
+		a.loginFails = map[string]*loginFailState{}
+	}
+	st := a.loginFails[username]
+	if st == nil || now.Sub(st.last) > loginFailWindow {
+		st = &loginFailState{}
+		a.loginFails[username] = st
+	}
+	st.count++
+	st.last = now
+	if st.count >= loginFailFree {
+		shift := st.count - loginFailFree
+		if shift > 4 {
+			shift = 4
+		}
+		backoff := 30 * time.Second << shift
+		if backoff > 5*time.Minute {
+			backoff = 5 * time.Minute
+		}
+		st.until = now.Add(backoff)
+	}
+}
+
+func (a *App) clearLoginFailure(username string) {
+	if username == "" {
+		return
+	}
+	a.loginMu.Lock()
+	delete(a.loginFails, username)
+	a.loginMu.Unlock()
+}
+
+func (a *App) loginLocked(username string, now time.Time) bool {
+	if username == "" {
+		return false
+	}
+	a.loginMu.Lock()
+	defer a.loginMu.Unlock()
+	if st := a.loginFails[username]; st != nil && now.Before(st.until) {
+		return true
+	}
+	return false
+}
+
 func (a *App) auth(r *http.Request) (User, error) {
 	var u User
 	t := token(r)
 	if t == "" {
 		return u, errors.New("missing token")
 	}
-	e := a.db.QueryRow(`SELECT u.id,u.name,u.hash,u.admin,u.first_admin,u.max_devices,t.device FROM users u JOIN tokens t ON t.user_id=u.id WHERE t.hash=? AND t.expires>?`, digest(t), time.Now().Unix()).Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max, &u.Device)
+	now := time.Now()
+	var expires int64
+	e := a.db.QueryRow(`SELECT u.id,u.name,u.hash,u.admin,u.first_admin,u.max_devices,t.device,t.expires FROM users u JOIN tokens t ON t.user_id=u.id WHERE t.hash=? AND t.expires>?`, digest(t), now.Unix()).Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max, &u.Device, &expires)
 	if e == nil {
 		if reason := a.memberBlocked(u); reason != "" {
 			return u, errors.New(reason)
 		}
+		if tokenDeviceBindingEnabled() {
+			if reqDev := device(r); reqDev != "" && u.Device != "" && reqDev != u.Device {
+				return u, errors.New("设备与令牌不匹配")
+			}
+		}
+		if expires-now.Unix() < int64(tokenRenewWindow/time.Second) {
+			_, renewErr := a.db.Exec("UPDATE tokens SET expires=? WHERE hash=?", now.Add(tokenTTL).Unix(), digest(t))
+			logErr("renew token", renewErr)
+		}
 		return u, nil
 	}
-	var key string
-	e = a.db.QueryRow("SELECT id FROM api_keys WHERE hash=?", digest(t)).Scan(&key)
+	var key, scopes string
+	e = a.db.QueryRow("SELECT id, scopes FROM api_keys WHERE hash=?", digest(t)).Scan(&key, &scopes)
 	if e == nil {
 		u.API = true
+		u.Scopes = scopes
 		return u, nil
 	}
 	return u, e
@@ -338,16 +479,25 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 			recent = append(recent, t)
 		}
 	}
-	if len(recent) >= 15 {
+	if len(recent) >= loginIPLimit {
 		a.loginMu.Unlock()
 		a.authWarning(r, "", "登录过于频繁")
 		fail(w, 429, "登录过于频繁，请稍后再试")
 		return
 	}
-	a.attempts[ip] = append(recent, now)
+	if a.attempts == nil {
+		a.attempts = map[string][]time.Time{}
+	}
+	a.attempts[ip] = recent
 	a.loginMu.Unlock()
 	var b loginCredentials
 	if !loginBody(w, r, &b) {
+		return
+	}
+	userKey := strings.ToLower(strings.TrimSpace(b.Username))
+	if a.loginLocked(userKey, time.Now()) {
+		a.authWarning(r, b.Username, "登录过于频繁")
+		fail(w, 429, "登录过于频繁，请稍后再试")
 		return
 	}
 	var u User
@@ -361,11 +511,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		} else {
 			reason = "用户查询失败"
 		}
+		a.recordLoginFailure(ip, userKey, time.Now())
 		a.authWarning(r, b.Username, reason)
 		fail(w, 401, "用户名或密码错误")
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(b.Pw)) != nil {
+		a.recordLoginFailure(ip, userKey, time.Now())
 		a.authWarning(r, b.Username, "密码错误")
 		fail(w, 401, "用户名或密码错误")
 		return
@@ -375,12 +527,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, reason)
 		return
 	}
+	a.clearLoginFailure(userKey)
 	d := device(r)
 	if d == "" {
 		d = id()
 	}
 	t := id() + id()
-	_, e = a.db.Exec("INSERT INTO tokens VALUES(?,?,?,?)", digest(t), u.ID, d, time.Now().Add(30*24*time.Hour).Unix())
+	_, e = a.db.Exec("INSERT INTO tokens VALUES(?,?,?,?)", digest(t), u.ID, d, time.Now().Add(tokenTTL).Unix())
 	if e != nil {
 		fail(w, 500, "登录写入失败")
 		return
@@ -414,17 +567,21 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			log.Printf("client request ua=%q method=%s path=%q status=%d duration=%s", r.UserAgent(), r.Method, r.URL.Path, tracked.status, time.Since(started))
 		}()
 	}
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	if r.Header.Get("Origin") == "emby-local://app" {
-		w.Header().Set("Access-Control-Allow-Origin", "emby-local://app")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+	origin := r.Header.Get("Origin")
+	if corsOriginAllowed(origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		if origin == "emby-local://app" {
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+		}
+		if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
+			w.Header().Set("Access-Control-Allow-Private-Network", "true")
+		}
+		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Accept, Accept-Language, Content-Type, Authorization, Cache-Control, Origin, OriginToken, Pragma, Range, If-Modified-Since, If-None-Match, X-Emby-Language, X-Emby-Authorization, X-Emby-Token, X-MediaBrowser-Token, X-Emby-Client, X-Emby-Client-Version, X-Emby-Device-Id, X-Emby-Device-Name, X-Emby-Api-Key")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
 	}
 	w.Header().Add("Vary", "Origin")
-	w.Header().Set("Access-Control-Allow-Private-Network", "true")
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Accept, Accept-Language, Content-Type, Authorization, Cache-Control, Origin, OriginToken, Pragma, Range, If-Modified-Since, If-None-Match, X-Emby-Language, X-Emby-Authorization, X-Emby-Token, X-MediaBrowser-Token, X-Emby-Client, X-Emby-Client-Version, X-Emby-Device-Id, X-Emby-Device-Name, X-Emby-Api-Key")
-	w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
 	if r.Method == "OPTIONS" {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -565,7 +722,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/users" {
-		if !u.Admin && !u.API {
+		if !u.Admin && !u.apiScope("user") {
 			fail(w, 403, "无权限")
 			return
 		}
@@ -587,7 +744,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/library/refresh" && r.Method == "POST" {
-		if !u.Admin && !u.API {
+		if !u.Admin && !u.apiScope("scan") {
 			fail(w, 403, "无权限")
 			return
 		}
@@ -704,7 +861,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		s := strings.Split(p, "/")
 		if len(s) >= 3 {
 			uid := s[2]
-			if !u.API && !u.Admin && uid != u.ID {
+			if !u.Admin && !u.apiScope("user") && uid != u.ID {
 				fail(w, 403, "无权限")
 				return
 			}
@@ -761,7 +918,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				a.poster(w, r, u, s[2])
 				return
 			case "refresh":
-				if !u.API && !u.Admin {
+				if !u.Admin && !u.apiScope("scan") {
 					fail(w, 403, "无权限")
 					return
 				}
@@ -820,7 +977,7 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 		fail(w, 405, "POST required")
 		return
 	}
-	if !u.Admin && !u.API && uid != u.ID {
+	if !u.Admin && !u.apiScope("user") && uid != u.ID {
 		fail(w, 403, "无权限")
 		return
 	}
@@ -829,14 +986,14 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 		return
 	}
 	minLen := 10
-	if uid != u.ID && (u.Admin || u.API) {
+	if uid != u.ID && (u.Admin || u.apiScope("user")) {
 		// Administrators and integration keys may assign shorter Emby-style
-		// passwords when provisioning accounts through /Users/New.
-		minLen = 1
+		// passwords when provisioning accounts, but never single-character ones.
+		minLen = 6
 	}
 	if len(b.NewPw) < minLen || len(b.NewPw) > 72 {
 		if minLen < 10 {
-			fail(w, 400, "密码需要 1–72 字节")
+			fail(w, 400, "密码需要 6–72 字节")
 		} else {
 			fail(w, 400, "密码需要 10–72 字节")
 		}
@@ -1082,7 +1239,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 	case "/admin/keys":
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == "GET" {
-			rows, e := a.db.Query("SELECT id,name,created FROM api_keys ORDER BY created")
+			rows, e := a.db.Query("SELECT id,name,created,scopes FROM api_keys ORDER BY created")
 			if e != nil {
 				fail(w, 500, "读取失败")
 				return
@@ -1090,18 +1247,18 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			defer closeQuietly(rows)
 			out := []M{}
 			for rows.Next() {
-				var i, n string
+				var i, n, scopes string
 				var t int64
-				if err := rows.Scan(&i, &n, &t); err != nil {
+				if err := rows.Scan(&i, &n, &t, &scopes); err != nil {
 					logErr("scan api key", err)
 					continue
 				}
-				out = append(out, M{"Id": i, "Name": n, "Created": t, "MaskedKey": a.maskedKey(i)})
+				out = append(out, M{"Id": i, "Name": n, "Created": t, "Scopes": scopes, "MaskedKey": a.maskedKey(i)})
 			}
 			respond(w, out)
 			return
 		}
-		var b struct{ ID, Name string }
+		var b struct{ ID, Name, Scopes string }
 		if !body(w, r, &b) {
 			return
 		}
@@ -1122,6 +1279,11 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			fail(w, 400, "请输入名称")
 			return
 		}
+		scopes, err := normalizeAPIKeyScopes(b.Scopes)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
 		t := id() + id()
 		keyID := id()
 		tx, e := a.db.Begin()
@@ -1130,7 +1292,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			return
 		}
 		defer rollbackTx(tx)
-		_, e = tx.Exec("INSERT INTO api_keys VALUES(?,?,?,?)", keyID, b.Name, digest(t), time.Now().Unix())
+		_, e = tx.Exec("INSERT INTO api_keys(id,name,hash,created,scopes) VALUES(?,?,?,?,?)", keyID, b.Name, digest(t), time.Now().Unix(), scopes)
 		if e == nil {
 			_, e = tx.Exec("INSERT INTO settings(k,v) VALUES(?,?)", "key-mask:"+keyID, t[:6]+"••••••••••••"+t[len(t)-4:])
 		}
@@ -1162,7 +1324,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 	case "/admin/status":
 		var n int
 		logErr("count items", a.db.QueryRow("SELECT count(*) FROM items").Scan(&n))
-		respond(w, M{"Items": n, "Database": "SQLite WAL / synchronous FULL", "Transcoding": false, "Playback": "302 redirect only", "PlaybackRewrite": a.playbackStatus(r.Context()), "DeviceLeaseSeconds": 180})
+		respond(w, M{"Items": n, "Database": "PostgreSQL", "Transcoding": false, "Playback": "302 redirect only", "PlaybackRewrite": a.playbackStatus(r.Context()), "DeviceLeaseSeconds": 180})
 	case "/admin/tmdb":
 		a.tmdbAdmin(w, r)
 	default:
@@ -1538,6 +1700,14 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 	if a.servePlaybackFront(w, r, u, x) {
 		return
 	}
+	if managedSTRM(x.URL) {
+		// Managed 115/Guangya sources must never fall back to the raw carrier
+		// URL when rewrite is disabled, unavailable or requested with an API key.
+		log.Printf("managed playback source unavailable item=%s user=%s", x.ID, u.Name)
+		w.Header().Set("Cache-Control", "no-store")
+		fail(w, http.StatusBadGateway, "播放源暂不可用")
+		return
+	}
 	if endpoint := strmResolver(x.URL); !u.API && endpoint != "" {
 		a.resolveSTRM(w, r, x, endpoint)
 		return
@@ -1571,8 +1741,22 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u User, i string) {
 	}
 	a.serveImage(w, r, i)
 }
+
+// backupDir returns the directory used for database dumps. BACKUP_DIR
+// overrides the container default /app/backups for bare-metal deployments.
+func backupDir() string {
+	if v := strings.TrimSpace(os.Getenv("BACKUP_DIR")); v != "" {
+		return v
+	}
+	return "/app/backups"
+}
+
 func (a *App) backup() (string, error) {
-	p := "/app/backups/emby-" + time.Now().UTC().Format("20060102T150405.000000000") + ".dump"
+	dir := backupDir()
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return "", e
+	}
+	p := filepath.Join(dir, "emby-"+time.Now().UTC().Format("20060102T150405.000000000")+".dump")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	f, e := os.OpenFile(p+".partial", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -1600,7 +1784,7 @@ func (a *App) backup() (string, error) {
 		removeFile(p + ".partial")
 		return "", e
 	}
-	files, _ := filepath.Glob("/app/backups/emby-*.dump")
+	files, _ := filepath.Glob(filepath.Join(dir, "emby-*.dump"))
 	if len(files) > 14 {
 		for _, old := range files[:len(files)-14] {
 			logErr("remove old backup", os.Remove(old))

@@ -102,7 +102,7 @@ func TestGatewayRejectsVideoBodyAndUnauthenticatedRequests(t *testing.T) {
 		w.Write([]byte("must-not-relay-video"))
 	}))
 	defer upstream.Close()
-	_, e := a.db.Exec("INSERT INTO api_keys VALUES('test','test',?,0)", digest("test-key"))
+	_, e := a.db.Exec("INSERT INTO api_keys VALUES('test','test',?,0,'read,user,scan')", digest("test-key"))
 	if e != nil {
 		t.Fatal(e)
 	}

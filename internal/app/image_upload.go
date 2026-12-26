@@ -15,7 +15,7 @@ func (a *App) imageUploadRoute(w http.ResponseWriter, r *http.Request, u User, p
 	if !ok || (r.Method != http.MethodPost && r.Method != http.MethodDelete) {
 		return false
 	}
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("scan") {
 		fail(w, 403, "需要管理员或API密钥")
 		return true
 	}

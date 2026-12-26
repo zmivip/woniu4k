@@ -218,7 +218,7 @@ func (a *App) sessionStop(w http.ResponseWriter, r *http.Request, u User, sid st
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if !u.Admin && !u.API && u.ID != uid {
+	if !u.Admin && !u.apiScope("user") && u.ID != uid {
 		fail(w, 403, "无权限")
 		return
 	}
@@ -238,7 +238,7 @@ func (a *App) sessionCommand(w http.ResponseWriter, r *http.Request, u User, sid
 	}
 	logErr("decode session command body", json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&b))
 	if uid, dev, itemID, ok := a.sessionRow(sid); ok {
-		if u.Admin || u.API || u.ID == uid {
+		if u.Admin || u.apiScope("user") || u.ID == uid {
 			if strings.EqualFold(strings.TrimSpace(b.Name), "Stop") {
 				a.dropSession(uid, dev, itemID)
 			}

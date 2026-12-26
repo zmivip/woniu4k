@@ -44,6 +44,9 @@ func signature(key []byte, q url.Values) string {
 	if u := q.Get("u"); u != "" {
 		msg = u + "|" + msg
 	}
+	if exp := q.Get("exp"); exp != "" {
+		msg += "|" + exp
+	}
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte(msg))
 	return hex.EncodeToString(h.Sum(nil))[:40]

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,14 @@ func newP115(key []byte, resolve shareResolver) http.Handler {
 			logPlaybackError("", u, "115", "p115", "", fileID, 403, "bad_signature")
 			http.Error(w, "bad signature", 403)
 			return
+		}
+		if exp := q.Get("exp"); exp != "" {
+			ts, err := strconv.ParseInt(exp, 10, 64)
+			if err != nil || time.Now().Unix() > ts+60 {
+				logPlaybackError("", u, "115", "p115", "", fileID, 403, "signature_expired")
+				http.Error(w, "signature expired", 403)
+				return
+			}
 		}
 		if u == "" || u == "default" || u == "__ME__" || !memberName.MatchString(u) {
 			logPlaybackError("", u, "115", "p115", "", fileID, 403, "identity_required")

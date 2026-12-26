@@ -89,7 +89,7 @@ func (a *App) compatUserNew(w http.ResponseWriter, r *http.Request, u User) {
 		fail(w, 405, "POST required")
 		return
 	}
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("user") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -140,7 +140,7 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 		fail(w, 405, "POST required")
 		return
 	}
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("user") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -230,7 +230,7 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 
 // compatUserDelete handles DELETE /Users/{id}.
 func (a *App) compatUserDelete(w http.ResponseWriter, r *http.Request, u User, uid string) {
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("user") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -277,7 +277,7 @@ func (a *App) compatUserAvatar(w http.ResponseWriter, r *http.Request, u User, u
 		clone.URL.Path = "/Items/" + uid + "/Images/Primary"
 		a.serveImage(w, clone, uid)
 	case http.MethodPost:
-		if !u.Admin && !u.API && u.ID != uid {
+		if !u.Admin && !u.apiScope("user") && u.ID != uid {
 			fail(w, 403, "无权限")
 			return
 		}
@@ -324,7 +324,7 @@ func (a *App) compatUserAvatar(w http.ResponseWriter, r *http.Request, u User, u
 		}
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodDelete:
-		if !u.Admin && !u.API && u.ID != uid {
+		if !u.Admin && !u.apiScope("user") && u.ID != uid {
 			fail(w, 403, "无权限")
 			return
 		}
@@ -445,6 +445,10 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 		})
 		respond(w, M{"Items": out, "TotalRecordCount": len(out)})
 	case http.MethodDelete:
+		if !u.Admin && !u.apiScope("user") {
+			fail(w, 403, "需要管理员或API密钥")
+			return
+		}
 		id := strings.TrimSpace(q(r, "Id"))
 		if id == "" {
 			fail(w, 400, "缺少设备 Id")
@@ -545,7 +549,7 @@ func (a *App) compatScheduledTasks(w http.ResponseWriter, r *http.Request, u Use
 }
 
 func (a *App) compatScheduledTaskRunning(w http.ResponseWriter, r *http.Request, u User, tid string) {
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("scan") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -587,8 +591,8 @@ func (a *App) compatSystemRestart(w http.ResponseWriter, r *http.Request, u User
 		fail(w, 405, "POST required")
 		return
 	}
-	if !u.Admin && !u.API {
-		fail(w, 403, "需要管理员或API密钥")
+	if !u.Admin || u.API {
+		fail(w, 403, "需要管理员账号")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -630,7 +634,11 @@ func (a *App) compatItemAncestors(w http.ResponseWriter, r *http.Request, u User
 			break
 		}
 		seen[p.ID] = true
-		out = append(out, a.dto(p))
+		if u.API {
+			out = append(out, a.dto(p))
+		} else {
+			out = append(out, a.viewerDTO(p, r, u))
+		}
 		cur = p
 	}
 	respond(w, out)
@@ -663,6 +671,10 @@ func (a *App) compatCollections(w http.ResponseWriter, r *http.Request, u User) 
 	}
 	switch r.Method {
 	case http.MethodPost:
+		if !u.Admin && !u.apiScope("scan") {
+			fail(w, 403, "需要管理员或API密钥")
+			return
+		}
 		name := strings.TrimSpace(q(r, "Name"))
 		if name == "" {
 			var b struct{ Name string }
@@ -736,7 +748,7 @@ func (a *App) collectionDTO(cid, name string, count int) M {
 }
 
 func (a *App) compatCollectionItems(w http.ResponseWriter, r *http.Request, u User, cid string) {
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("scan") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -787,7 +799,7 @@ func (a *App) compatCollectionItems(w http.ResponseWriter, r *http.Request, u Us
 }
 
 func (a *App) compatCollectionDelete(w http.ResponseWriter, r *http.Request, u User, cid string) {
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("scan") {
 		fail(w, 403, "需要管理员或API密钥")
 		return
 	}
@@ -807,7 +819,7 @@ func (a *App) compatCollectionDeleteItem(w http.ResponseWriter, r *http.Request,
 	if a.db.QueryRow("SELECT name FROM collections WHERE id=?", i).Scan(&name) != nil {
 		return false
 	}
-	if !u.Admin && !u.API {
+	if !u.Admin && !u.apiScope("scan") {
 		fail(w, 403, "需要管理员或API密钥")
 		return true
 	}
@@ -882,7 +894,11 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 			if err != nil {
 				continue
 			}
-			items = append(items, a.dto(x))
+			if u.API {
+				items = append(items, a.dto(x))
+			} else {
+				items = append(items, a.viewerDTO(x, r, u))
+			}
 		}
 		closeQuietly(rows)
 		respond(w, M{"Items": items, "TotalRecordCount": total, "StartIndex": start})

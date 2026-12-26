@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+)
+
+const (
+	// p115SignedTTL bounds how long a signed 115 stream URL stays valid.
+	p115SignedTTL = 6 * time.Hour
+	// defaultP115STRMHosts mirrors the p115 adapter's P115_CARRIER_HOSTS
+	// default: only STRM carriers on this allowlist are rewritten.
+	defaultP115STRMHosts = "172.17.0.1:9100"
 )
 
 // playbackFront is the woniu4k port of the wn4k-playback front binary
@@ -49,6 +58,9 @@ type playbackFront struct {
 	// gyHosts is the Guangya STRM carrier allowlist keyed by lowercase host.
 	// nil falls back to defaultGYCarrierHosts.
 	gyHosts map[string]gyCarrierHost
+	// p115Hosts is the 115 STRM carrier allowlist ("host:port" keys).
+	// nil falls back to defaultP115STRMHosts.
+	p115Hosts map[string]bool
 
 	memberDataDir    string
 	cookieDir        string
@@ -58,12 +70,17 @@ type playbackFront struct {
 
 	gyMu    sync.Mutex
 	gyCache gyAllowlist
+	// gySecret caches GY_DIR/secret.key keyed by its mtime and size.
+	gySecret     []byte
+	gySecretMod  time.Time
+	gySecretSize int64
 }
 
 type gyAllowlist struct {
 	modTime time.Time
 	size    int64
 	entries map[string]gyAllowEntry
+	index   map[string]string
 }
 
 type gyAllowEntry struct {
@@ -96,11 +113,16 @@ func playbackFrontFromEnv() (*playbackFront, error) {
 	if err != nil {
 		return nil, err
 	}
+	p115Hosts, err := p115STRMHostsFromEnv()
+	if err != nil {
+		return nil, err
+	}
 	p := &playbackFront{
 		public:           base,
 		key:              key,
 		gyDir:            strings.TrimSpace(os.Getenv("GY_DIR")),
 		gyHosts:          gyHosts,
+		p115Hosts:        p115Hosts,
 		p115Local:        strings.TrimRight(strings.TrimSpace(os.Getenv("P115_LOCAL_URL")), "/"),
 		gyLocal:          strings.TrimRight(strings.TrimSpace(os.Getenv("GY_LOCAL_URL")), "/"),
 		memberDataDir:    strings.TrimRight(strings.TrimSpace(os.Getenv("MEMBER_PORTAL_DATA")), "/"),
@@ -108,7 +130,9 @@ func playbackFrontFromEnv() (*playbackFront, error) {
 		gyUsersDir:       strings.TrimRight(strings.TrimSpace(os.Getenv("MEMBER_GY_DIR")), "/"),
 		memberAuthListen: strings.TrimSpace(os.Getenv("MEMBER_AUTH_LISTEN")),
 		client: &http.Client{
-			Timeout:       150 * time.Second,
+			// Stay below the HTTP server's 60s WriteTimeout so slow adapter
+			// exchanges return a consistent 502 instead of a dropped connection.
+			Timeout:       45 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
@@ -143,12 +167,17 @@ func hmacSHA256Hex(key []byte, message string) string {
 }
 
 // playbackSignature is the 115 stream signature: HMAC-SHA256 over
-// "[u|]code|pwd|fid|cid", hex, first 40 characters. It must stay byte-for-byte
-// compatible with the p115 adapter (p115.go signature()).
+// "[u|]code|pwd|fid|cid[|exp]", hex, first 40 characters. The optional exp
+// suffix keeps signatures without an expiry accepted by older adapters while
+// new signed URLs always carry exp. It must stay byte-for-byte compatible with
+// the p115 adapter (go-playback/front.go signature()).
 func playbackSignature(key []byte, q url.Values) string {
 	msg := strings.Join([]string{q.Get("code"), q.Get("pwd"), q.Get("fid"), q.Get("cid")}, "|")
 	if u := q.Get("u"); u != "" {
 		msg = u + "|" + msg
+	}
+	if exp := q.Get("exp"); exp != "" {
+		msg += "|" + exp
 	}
 	return hmacSHA256Hex(key, msg)[:40]
 }
@@ -214,6 +243,74 @@ func gyCarrierHostsFromEnv() (map[string]gyCarrierHost, error) {
 	return parseGYCarrierHosts(raw)
 }
 
+// parseP115STRMHosts parses "host:port,host:port" entries into a lowercase set.
+func parseP115STRMHosts(raw string) (map[string]bool, error) {
+	hosts := map[string]bool{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.ToLower(strings.TrimSpace(entry))
+		if entry == "" {
+			continue
+		}
+		host, port, err := net.SplitHostPort(entry)
+		portNum, portErr := strconv.Atoi(port)
+		if err != nil || portErr != nil || portNum < 1 || portNum > 65535 || !validCarrierHost(host) {
+			return nil, errors.New("invalid P115_STRM_HOSTS entry: " + entry)
+		}
+		hosts[entry] = true
+	}
+	if len(hosts) == 0 {
+		return nil, errors.New("P115_STRM_HOSTS must list at least one host:port")
+	}
+	return hosts, nil
+}
+
+// p115STRMHostsFromEnv reads P115_STRM_HOSTS, falling back to
+// defaultP115STRMHosts when unset or blank. A malformed value fails startup.
+func p115STRMHostsFromEnv() (map[string]bool, error) {
+	raw := strings.TrimSpace(os.Getenv("P115_STRM_HOSTS"))
+	if raw == "" {
+		raw = defaultP115STRMHosts
+	}
+	return parseP115STRMHosts(raw)
+}
+
+// managedSTRM reports whether raw is a managed carrier source (a 115 share
+// with u=__ME__ or a Guangya carrier URL). Managed sources must never be
+// redirected raw to clients when playback rewrite is unavailable.
+func managedSTRM(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u == nil || u.Host == "" {
+		return false
+	}
+	if u.Query().Get("u") == "__ME__" {
+		return true
+	}
+	return isGYCarrierURL(u)
+}
+
+// isGYCarrierURL matches Guangya STRM carrier URLs using GY_STRM_HOSTS (or
+// the historical defaults when unset).
+func isGYCarrierURL(u *url.URL) bool {
+	if u == nil || u.Port() != gyCarrierPort {
+		return false
+	}
+	hosts, err := gyCarrierHostsFromEnv()
+	if err != nil {
+		hosts, err = parseGYCarrierHosts(defaultGYCarrierHosts)
+		if err != nil {
+			return false
+		}
+	}
+	entry, ok := hosts[strings.ToLower(u.Hostname())]
+	if !ok {
+		return false
+	}
+	if u.Path == "/s" {
+		return true
+	}
+	return entry.EpisodePaths && strings.HasPrefix(u.Path, "/s/")
+}
+
 // isGYPlaybackURL matches the Guangya STRM carriers the front rewrites.
 func (p *playbackFront) isGYPlaybackURL(u *url.URL) bool {
 	if u == nil || u.Port() != gyCarrierPort {
@@ -247,8 +344,21 @@ func (p *playbackFront) rewrite115(raw, member string) (string, bool) {
 	if q.Get("u") != "__ME__" {
 		return "", false
 	}
+	hosts := p.p115Hosts
+	if hosts == nil {
+		parsed, err := p115STRMHostsFromEnv()
+		if err != nil {
+			logErr("parse default P115 carrier hosts", err)
+			return "", true
+		}
+		hosts = parsed
+	}
+	if !hosts[strings.ToLower(u.Host)] {
+		return "", true
+	}
 	q.Set("u", member)
 	q.Set("mode", "302")
+	q.Set("exp", strconv.FormatInt(time.Now().Add(p115SignedTTL).Unix(), 10))
 	q.Set("sig", playbackSignature(p.key, q))
 	u.Scheme = p.public.Scheme
 	u.Host = p.public.Host
@@ -258,32 +368,71 @@ func (p *playbackFront) rewrite115(raw, member string) (string, bool) {
 	return u.String(), true
 }
 
-// gyEntries loads episodes.json, reusing the parsed allowlist while the file
-// is unchanged (the production file is ~11 MB).
-func (p *playbackFront) gyEntries() (map[string]gyAllowEntry, error) {
+// gyEntries loads episodes.json, reusing the parsed allowlist and its
+// (code,fid,size) index while the file is unchanged (the production file is
+// ~11 MB).
+func (p *playbackFront) gyEntries() (map[string]gyAllowEntry, map[string]string, error) {
+	if p.gyDir == "" {
+		return nil, nil, errors.New("GY_DIR not configured")
+	}
+	path := filepath.Join(p.gyDir, "episodes.json")
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.gyMu.Lock()
+	defer p.gyMu.Unlock()
+	if p.gyCache.entries != nil && p.gyCache.index != nil && p.gyCache.modTime.Equal(st.ModTime()) && p.gyCache.size == st.Size() {
+		return p.gyCache.entries, p.gyCache.index, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	var entries map[string]gyAllowEntry
+	if json.Unmarshal(raw, &entries) != nil || entries == nil {
+		return nil, nil, errors.New("invalid episodes.json")
+	}
+	index := make(map[string]string, len(entries))
+	for id, v := range entries {
+		key := gyEntryKey(v.Code, v.FID, v.Size)
+		if _, exists := index[key]; !exists {
+			index[key] = id
+		}
+	}
+	p.gyCache = gyAllowlist{modTime: st.ModTime(), size: st.Size(), entries: entries, index: index}
+	return entries, index, nil
+}
+
+func gyEntryKey(code, fid string, size int64) string {
+	return code + "|" + fid + "|" + strconv.FormatInt(size, 10)
+}
+
+// gySecretKey loads GY_DIR/secret.key, reusing the cached copy while its mtime
+// and size are unchanged.
+func (p *playbackFront) gySecretKey() ([]byte, error) {
 	if p.gyDir == "" {
 		return nil, errors.New("GY_DIR not configured")
 	}
-	path := filepath.Join(p.gyDir, "episodes.json")
+	path := filepath.Join(p.gyDir, "secret.key")
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
 	p.gyMu.Lock()
 	defer p.gyMu.Unlock()
-	if p.gyCache.entries != nil && p.gyCache.modTime.Equal(st.ModTime()) && p.gyCache.size == st.Size() {
-		return p.gyCache.entries, nil
+	if len(p.gySecret) > 0 && p.gySecretMod.Equal(st.ModTime()) && p.gySecretSize == st.Size() {
+		return p.gySecret, nil
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	key, err := os.ReadFile(path)
+	if err != nil || len(key) == 0 {
+		if err == nil {
+			err = errors.New("empty secret.key")
+		}
 		return nil, err
 	}
-	var entries map[string]gyAllowEntry
-	if json.Unmarshal(raw, &entries) != nil || entries == nil {
-		return nil, errors.New("invalid episodes.json")
-	}
-	p.gyCache = gyAllowlist{modTime: st.ModTime(), size: st.Size(), entries: entries}
-	return entries, nil
+	p.gySecret, p.gySecretMod, p.gySecretSize = key, st.ModTime(), st.Size()
+	return key, nil
 }
 
 func (p *playbackFront) rewriteGY(raw, member string, now time.Time) (string, bool) {
@@ -291,33 +440,30 @@ func (p *playbackFront) rewriteGY(raw, member string, now time.Time) (string, bo
 	if err != nil || !p.isGYPlaybackURL(u) {
 		return "", false
 	}
-	key, err := os.ReadFile(filepath.Join(p.gyDir, "secret.key"))
-	if p.gyDir == "" || err != nil || len(key) == 0 {
+	key, err := p.gySecretKey()
+	if err != nil {
 		return "", false
 	}
-	entries, err := p.gyEntries()
+	entries, index, err := p.gyEntries()
 	if err != nil {
 		return "", false
 	}
 	q := u.Query()
-	index := ""
-	for id, v := range entries {
-		if q.Get("code") == v.Code && q.Get("fid") == v.FID && q.Get("size") == strconv.FormatInt(v.Size, 10) {
-			index = id
-			break
-		}
+	indexID := ""
+	if size, e := strconv.ParseInt(q.Get("size"), 10, 64); e == nil {
+		indexID = index[gyEntryKey(q.Get("code"), q.Get("fid"), size)]
 	}
-	if index == "" && strings.HasPrefix(u.Path, "/s/episode") && strings.HasSuffix(u.Path, ".mkv") {
+	if indexID == "" && strings.HasPrefix(u.Path, "/s/episode") && strings.HasSuffix(u.Path, ".mkv") {
 		id := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/s/episode"), ".mkv")
 		if v, ok := entries[id]; ok {
-			index = id
+			indexID = id
 			q.Set("code", v.Code)
 			q.Set("pwd", v.Password)
 			q.Set("fid", v.FID)
 			q.Set("size", strconv.FormatInt(v.Size, 10))
 		}
 	}
-	if index == "" {
+	if indexID == "" {
 		return "", false
 	}
 	q.Set("u", member)
@@ -328,7 +474,7 @@ func (p *playbackFront) rewriteGY(raw, member string, now time.Time) (string, bo
 	}
 	q.Set("sig", hmacSHA256Hex(key, "gy-params-v1|"+strings.Join(pairs, "&")))
 	q.Set("exp", strconv.FormatInt(now.Add(6*time.Hour).Unix(), 10))
-	q.Set("play", hmacSHA256Hex(key, "play|"+index+"|"+member+"|"+q.Get("exp")))
+	q.Set("play", hmacSHA256Hex(key, "play|"+indexID+"|"+member+"|"+q.Get("exp")))
 	dest := *p.public
 	dest.Path = "/gy/s"
 	dest.RawQuery = q.Encode()

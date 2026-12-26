@@ -41,8 +41,21 @@ chmod 600 .env
 | `ALLOW_ADMIN_PLAY` | 管理员播放开关：`1`/`true`/`yes`/`on` 允许管理员播放（管理员仍需绑定网盘凭据）；留空时沿用设置项 `allow_admin_play`（默认禁止），非空的其他值（如 `0`）强制禁止并覆盖设置项 | 空（默认禁止） |
 | `GY_STRM_HOSTS` | 光鸭 STRM 载体主机白名单（逗号分隔，端口固定 `19120`）：`host` 仅允许 `/s`，`host/*` 额外允许 `/s/<路径>`（剧集载体）；格式错误会导致启动失败；同时透传给 `woniu4k-gy` sidecar | `172.17.0.1,101.42.104.195/*` |
 | `P115_CARRIER_HOSTS` | 仅 `woniu4k-p115` sidecar 读取：115 STRM 载体主机白名单（`host:port` 逗号分隔）；非法条目会被忽略 | `172.17.0.1:9100,127.0.0.1:9100` |
+| `P115_STRM_HOSTS` | 主服务改写 115 STRM（`u=__ME__`）时的载体主机白名单（`host:port` 逗号分隔）；不在列表内的载体不会生成签名地址，格式错误会导致启动失败 | `172.17.0.1:9100` |
+| `CORS_ORIGINS` | 浏览器跨域允许的 Origin（逗号分隔）；留空时仅允许 `emby-local://app` 与 `PORTAL_URL` 的来源；`*` 显式恢复任意 Origin | 空 |
+| `TOKEN_BIND_DEVICE` | 设为 `1`/`true` 时登录令牌绑定设备：请求携带的 `DeviceId` 与登录设备不一致即拒绝（未携带 DeviceId 的请求放行） | 空（关闭） |
+| `BACKUP_DIR` | 数据库备份文件目录（`/admin/backup` 与定时备份写入位置）；默认容器内 `/app/backups` | `/app/backups` |
 
 播放改写详细原理、密钥文件与媒体库可见规则见 [docs/playback-member.md](docs/playback-member.md)。
+
+### 2.1 登录、令牌与 API Key 安全默认值
+
+- 登录令牌有效期 7 天；剩余不足 3.5 天时在请求中自动滑动续期。可选 `TOKEN_BIND_DEVICE=1` 绑定登录设备。
+- 登录失败同时按 IP（每分钟 15 次）与账号退避：同一账号连续失败 5 次后按 30 秒起指数退避（上限 5 分钟），登录成功清零。
+- API Key 新增 `scopes` 权限范围（`read`、`user`、`scan` 逗号分隔）：创建时 `POST /admin/keys` 可传 `{"Name":"...","Scopes":"read,user,scan"}`，留空默认 `read`；历史密钥与 `BOOTSTRAP_API_KEY` 默认 `read,user,scan` 保持兼容。`read` 仅可读取媒体与播放；`user` 允许用户管理（创建/改密/策略/设备/会话）；`scan` 允许刷新媒体库、合集维护与封面上传。`/System/Restart` 仅限管理员账号。
+- 管理员或 `user` 范围 API Key 代设他人密码时最短 6 字节（原 1 字节已收紧）。
+- CORS 默认只对 `emby-local://app` 与 `PORTAL_URL` 来源下发跨域头，不再对所有来源返回 `Access-Control-Allow-Origin: *`；`Access-Control-Allow-Private-Network` 仅在请求携带 `Access-Control-Request-Private-Network: true` 时返回。
+- 115 签名播放地址附带 6 小时有效期 `exp`，适配器 `go-playback` 验签后校验过期（无 `exp` 的旧签名仍兼容）。
 
 ## 3. 出站 Webhook（`.env`）
 

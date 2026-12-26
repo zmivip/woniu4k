@@ -375,6 +375,43 @@ func (p *playbackFront) adapterConfigured(signed string) bool {
 	return err == nil && p.adapterFor(u) != ""
 }
 
+// prewarm asks the local p115 adapter to resolve a signed stream URL in the
+// background so the client's first /s or stream request finds a warm redirect
+// cache. Failures are ignored; the real request retries synchronously.
+func (p *playbackFront) prewarm(signed string) {
+	if p == nil || signed == "" {
+		return
+	}
+	dest, err := url.Parse(signed)
+	if err != nil || (dest.Path != "/s" && !strings.HasPrefix(dest.Path, "/s/")) {
+		return
+	}
+	endpoint := p.adapterFor(dest)
+	if endpoint == "" {
+		return
+	}
+	local, err := url.Parse(endpoint)
+	if err != nil || local.Scheme != "http" || local.Host == "" {
+		return
+	}
+	local.Path, local.RawQuery = dest.Path, dest.RawQuery
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, local.String(), nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Accept-Encoding", "identity")
+		resp, err := p.client.Do(req)
+		if err != nil {
+			return
+		}
+		discardBody(resp.Body, 1<<10)
+		closeQuietly(resp.Body)
+	}()
+}
+
 // resolveStream exchanges a signed URL for a CDN location through the local
 // adapter. Only signed, same-origin member routes reach the fixed adapters;
 // the returned redirect is never followed and no Emby credential is forwarded.

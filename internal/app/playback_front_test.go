@@ -497,3 +497,37 @@ func TestPlaybackFrontProxyAdapter(t *testing.T) {
 		t.Fatalf("adapter body not forwarded: %d %q", w.Code, w.Body.String())
 	}
 }
+
+func TestPlaybackFrontPrewarmResolvesSignedURL(t *testing.T) {
+	got := make(chan *url.URL, 1)
+	adapter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.URL
+		w.Header().Set("Location", "https://cdn.example/video.mp4")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer adapter.Close()
+	p := testPlaybackFront(t, "")
+	p.p115Local = adapter.URL
+	signed, managed := p.rewrite("http://172.17.0.1:9100/s?u=__ME__&code=abc123&pwd=9z9z&fid=555&cid=12&size=1024&mode=302", "alice")
+	if !managed || signed == "" {
+		t.Fatalf("managed=%v signed=%q", managed, signed)
+	}
+	p.prewarm(signed)
+	select {
+	case u := <-got:
+		if u.Path != "/s" || u.Query().Get("u") != "alice" || u.Query().Get("sig") == "" || u.Query().Get("fid") != "555" {
+			t.Fatalf("prewarm request = %s", u.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("prewarm did not reach adapter")
+	}
+	// Non-115 routes and unconfigured adapters are ignored.
+	p.prewarm("https://play.example/gy/s?u=alice")
+	p.p115Local = ""
+	p.prewarm(signed)
+	select {
+	case u := <-got:
+		t.Fatalf("unexpected prewarm request: %s", u.String())
+	case <-time.After(100 * time.Millisecond):
+	}
+}

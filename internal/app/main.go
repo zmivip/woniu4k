@@ -1486,7 +1486,15 @@ func (a *App) playback(w http.ResponseWriter, r *http.Request, u User, i string)
 			return
 		}
 	}
-	respond(w, M{"MediaSources": a.versionSources(x, r, u, false), "PlaySessionId": id()})
+	sources := a.versionSources(x, r, u, false)
+	if a.playFront != nil {
+		for _, m := range sources {
+			if signed, ok := m["Path"].(string); ok {
+				a.playFront.prewarm(signed)
+			}
+		}
+	}
+	respond(w, M{"MediaSources": sources, "PlaySessionId": id()})
 }
 func (a *App) stream(w http.ResponseWriter, r *http.Request, u User, i string) {
 	if r.Method != "GET" && r.Method != "HEAD" {

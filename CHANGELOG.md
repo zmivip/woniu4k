@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-12-26 — 缩短 115 换链延迟（连接复用、缓存与预取）
+
+- `go-playback/legacy115.go`：新增 `legacyShareHTTPClient`，为 115 API 启用长连接池（`IdleConnTimeout` 5 分钟、`MaxIdleConnsPerHost` 8）与 TLS 会话缓存（115 仅支持 TLS 1.2，复用会话可省一次握手 RTT）；换链结果缓存由 20 秒延长到 5 分钟（仍以 CDN URL 的 `t` 过期时间减 5 秒为上限）；新增按 cache key 的并发去重（singleflight），同一分享的并发 HEAD/GET 只发起一次 115 请求；上游请求抽为 `fetch115ShareURL`。
+- `internal/app/playback_front.go` / `main.go`：`/Items/{id}/PlaybackInfo` 返回签名 `/s` 地址时异步触发 `prewarm`，让本地 p115 适配器提前解析并写入缓存，隐藏首次换链等待；预热失败静默忽略，真实请求仍同步重试。
+- 测试：`go-playback/legacy115_test.go` 增加并发去重与短有效期 URL 不缓存用例；`internal/app/playback_front_test.go` 增加 `prewarm` 用例。
+
 ## 2026-12-26 — 拆分 internal/store 持久层与收敛忽略错误 / any
 
 - 新增 `internal/store` 子包：`Database` / `Transaction` 连接封装（含连接池参数）、`?` → `$n` 参数绑定、`BackupEnv`、`Placeholders` 与全部幂等 schema 迁移（base / extra / member / playbackActivity / browse / tmdb / postgres / versions / initials / user_logins，含拼音首字母函数、索引、触发器与唯一约束）；`internal/app` 通过类型别名（`Database`、`Transaction`）和薄包装调用，原 `database.go`、`sqlutil.go`、`postgres_schema.go` 及各文件内 schema 方法移除，`main.go` 的 `init()` 精简为一次 `migrateSchema(a.db)`。

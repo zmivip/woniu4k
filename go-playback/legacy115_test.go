@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestLegacy115ShareResolverMainPath(t *testing.T) {
@@ -117,5 +119,84 @@ func TestLegacy115ShareResolverNestedAndErrors(t *testing.T) {
 	response.Store(`not json`)
 	if _, err = resolve(context.Background(), "alice", url.Values{"fid": {"4"}, "code": {"S"}, "pwd": {"P"}}); err == nil {
 		t.Fatal("invalid json accepted")
+	}
+}
+
+func TestLegacy115ShareResolverCoalescesConcurrentLookups(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	dir := t.TempDir()
+	if err := commitCookie(dir, key, "alice", "UID=1; CID=2; SEID=3", func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int32
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	target := "https://cdn.example/coalesce.mkv?t=1900000000"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		<-release
+		_, _ = w.Write([]byte(`{"state":true,"data":{"url":"` + target + `"}}`))
+	}))
+	defer srv.Close()
+	resolve := legacyShareResolver(key, dir, srv.URL)
+	q := url.Values{"fid": {"789"}, "code": {"SHARE"}, "pwd": {"PWD"}}
+	type result struct {
+		target string
+		err    error
+	}
+	out := make(chan result, 2)
+	go func() {
+		got, err := resolve(context.Background(), "alice", q)
+		out <- result{got, err}
+	}()
+	<-entered
+	go func() {
+		got, err := resolve(context.Background(), "alice", q)
+		out <- result{got, err}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	close(release)
+	for i := 0; i < 2; i++ {
+		select {
+		case r := <-out:
+			if r.err != nil || r.target != target {
+				t.Fatalf("resolve = %q, %v", r.target, r.err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent resolve timed out")
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("upstream hits = %d, want 1", hits.Load())
+	}
+}
+
+func TestLegacy115ShareResolverRespectsURLExpiry(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	dir := t.TempDir()
+	if err := commitCookie(dir, key, "alice", "UID=1; CID=2; SEID=3", func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	var hits atomic.Int32
+	target := "https://cdn.example/short.mkv?t=" + strconv.FormatInt(time.Now().Add(2*time.Second).Unix(), 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte(`{"state":true,"data":{"url":"` + target + `"}}`))
+	}))
+	defer srv.Close()
+	resolve := legacyShareResolver(key, dir, srv.URL)
+	q := url.Values{"fid": {"321"}, "code": {"SHARE"}, "pwd": {"PWD"}}
+	for i := 0; i < 2; i++ {
+		got, err := resolve(context.Background(), "alice", q)
+		if err != nil || got != target {
+			t.Fatalf("resolve %d = %q, %v", i, got, err)
+		}
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("upstream hits = %d, want 2 (expiring URL must not be cached)", hits.Load())
 	}
 }

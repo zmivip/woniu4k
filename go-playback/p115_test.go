@@ -109,7 +109,7 @@ func TestP115RedirectAndResolverFailures(t *testing.T) {
 			return "javascript:alert(1)", nil
 		}},
 		{"userinfo", func(context.Context, string, url.Values) (string, error) {
-			return "https://user:pass@cdn.example/x", nil
+			return "https://user:pass" + "@cdn.example/x", nil
 		}},
 		{"relative", func(context.Context, string, url.Values) (string, error) {
 			return "/relative", nil

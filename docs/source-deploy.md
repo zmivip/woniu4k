@@ -32,7 +32,7 @@ docker compose -f compose.source.yaml up -d --build
 
 - `compose.source.yaml` 与 `compose.yaml` 的项目名、容器名、数据卷完全一致，可共用数据目录。
 - 主服务镜像由 `Dockerfile` 多阶段构建：`golang:1.26-bookworm` 编译（`CGO_ENABLED=0`，`-trimpath -ldflags "-s -w"`），运行时基于 `postgres:17-bookworm`。
-- `woniu4k-p115` 与 `woniu4k-gy` 复用主镜像并覆盖入口为 `/usr/local/bin/playback`，二进制来自挂载的 `playback/bin/playback`。
+- `woniu4k-p115` 与 `woniu4k-gy` 复用主镜像并覆盖入口为 `/usr/local/bin/playback`，二进制来自挂载的 `playback/bin/playback`（从 GitHub Releases 下载或由 `go-playback/` 编译）。
 - 验证方式与镜像部署相同，见 [docker-install.md](docker-install.md#7-启动与验证)。
 
 部署 EmbyHub 用户端与管理后台：
@@ -57,13 +57,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o won
 
 ### 3.2 播放适配器 playback
 
-仓库已随附 Linux x86-64 二进制 `playback/bin/playback` 与完整源码 `go-playback/`（19 个 Go 文件，需 Go 1.27，纯 Go 依赖）。仅在修改源码或交叉编译 ARM64 时重新构建：
+适配器二进制通过 GitHub Releases 发布（`playback-linux-amd64` / `playback-linux-arm64`，推送 `v*` 标签时由 CI 构建），完整源码在 `go-playback/`（19 个 Go 文件，需 Go 1.27，纯 Go 依赖）。需要修改源码、其他架构或自行构建时：
 
 ```bash
 cd go-playback
-# amd64（与仓库随附二进制同架构）
+# amd64（对应 Release 资产 playback-linux-amd64）
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../playback/bin/playback .
-# ARM64
+# ARM64（对应 Release 资产 playback-linux-arm64）
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o ../playback/bin/playback .
 ```
 

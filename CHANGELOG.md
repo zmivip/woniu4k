@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-12-26 — 版本发布、二进制移出仓库与 gofmt 检查
+
+- 发布流程：新增 `.github/workflows/release.yml`，推送 `v*` 标签时用 Go 1.27 构建 `playback-linux-amd64` / `playback-linux-arm64`（附 `SHA256SUMS`）并自动创建 GitHub Release；`docker-image.yml` 在标签推送时追加 semver 镜像标签（`vX.Y.Z`、`vX.Y`），`latest` 与日期标签仅在默认分支更新。
+- 适配器二进制 `playback/bin/playback` 移出 Git 跟踪（`.gitignore` 忽略整个 `playback/`），改由 GitHub Releases 分发；文档（README、`docs/docker-install.md`、`docs/playback-member.md`、`docs/source-deploy.md`、`ENV_GUIDE.md`、`go-playback/README.md`）更新为「Releases 下载或源码编译」。
+- gofmt：格式化 11 个 Go 文件，`publish.yml` 新增 `Check gofmt` 步骤（`gofmt -l .` 非空即失败）。
+
 ## 2026-12-26 — 主服务拆分 internal/app、CI 纳入 errcheck、收敛 EmbyHub overlay
 
 - 主服务拆包：根目录 95 个 `*.go` 迁入 `internal/app/`（`package app`），根 `main.go` 仅保留 `//go:embed web/*` 与 `app.Run(assets)`；`internal/app` 通过 `fs.FS` 接收嵌入资源，测试由 `assets_test.go` 的 `TestMain` 挂载 `os.DirFS("../..")`。构建命令不变（`go build -o woniu4k .`）。

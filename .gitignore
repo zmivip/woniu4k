@@ -43,11 +43,9 @@ secrets/*
 *.sqlite3
 postgres-data/
 
-# Local playback member deployment data (keys, bindings, cookies); the bundled adapter binary is tracked
+# Local playback member deployment data (keys, bindings, cookies) and the adapter binary;
+# the binary is distributed as a GitHub Release asset (playback-linux-amd64 / playback-linux-arm64)
 playback/*
-!playback/bin/
-playback/bin/*
-!playback/bin/playback
 
 # EmbyHub local runtime data
 embyhub/config/

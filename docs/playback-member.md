@@ -22,7 +22,7 @@ woniu4k（:8097）
 - 三个容器共享网络命名空间（sidecar 使用 `network_mode: "service:woniu4k"`），适配器与授权桥只监听 `127.0.0.1`，不额外暴露端口。
 - **115 改写**：`front` 把 Emby 响应中 `http://172.17.0.1:9100/s?...&u=__ME__...` 的地址改写为 `PUBLIC_STREAM_BASE/s?...&u=<会员名>&mode=302&sig=HMAC(...)`；`woniu4k-p115` 验签、调授权桥、解密 115 Cookie，向 `proapi.115.com` 换取 302 直链。
 - **光鸭改写**：把 `http://172.17.0.1:19120/s?...`（兼容历史主机 `101.42.104.195:19120/s...` 与 `/s/episode<id>.mkv` 形态）按 `episodes.json` 反查分享信息，改写为 `PUBLIC_STREAM_BASE/gy/s?...&sig=...&play=...&exp=...`（有效期 6 小时）；`woniu4k-gy` 验签、查白名单、调授权桥、用光鸭 token 换取 302 直链。可改写的光鸭载体主机由 `GY_STRM_HOSTS` 控制（默认 `172.17.0.1,101.42.104.195/*`），不在列表内的主机不会生成签名地址。
-- **适配器二进制**：`playback/bin/playback`（Linux x86-64）是 `go-playback/` 的构建产物，与源码同源；ARM64 可用 `go-playback/` 交叉编译替换，见 [go-playback/README.md](../go-playback/README.md)。
+- **适配器二进制**：`playback/bin/playback` 是 `go-playback/` 的构建产物，从 GitHub Releases 下载对应架构（`playback-linux-amd64` / `playback-linux-arm64`）或由源码编译，见 [go-playback/README.md](../go-playback/README.md)。
 - **授权桥**：完全运行在 woniu4k 进程内（PostgreSQL 表 `member_profile` 保存禁用状态），不依赖额外的 Python 容器或 SQLite。
 
 ## 2. 目录与密钥
@@ -49,7 +49,7 @@ chmod 600 playback/state/secret.key playback/shared/cookie.key \
           playback/state/gy/secret.key playback/shared/auth.key
 chmod 700 playback/shared/cookies playback/shared/member \
           playback/shared/member/bindings playback/state/gy/users
-# 适配器二进制随仓库提供，确认可执行即可
+# 适配器二进制从 GitHub Releases 下载后确认可执行（或由 go-playback/ 自行编译）
 chmod +x playback/bin/playback
 ```
 
@@ -80,7 +80,7 @@ chmod +x playback/bin/playback
 
 `providers` 中存在对应键且凭据文件为普通文件时，才会通过授权桥与媒体库可见性判定。
 
-> `playback/` 目录下只有 `bin/playback` 随仓库入库；密钥与凭据均被 `.gitignore` 排除，请自行备份。迁移服务器若要保留现有绑定，必须完整复制 `playback/state/` 与 `playback/shared/`（连同数据库与 EmbyHub 配置）。
+> `playback/` 目录整体不入库（`.gitignore` 已忽略 `playback/*`），包含适配器二进制、密钥与凭据文件，请自行备份；适配器二进制从 GitHub Releases 下载或由源码编译，密钥与凭据请勿提交到 Git。迁移服务器若要保留现有绑定，必须完整复制 `playback/state/` 与 `playback/shared/`（连同数据库与 EmbyHub 配置）。
 
 ## 3. 启用配置（`.env`）
 
@@ -191,7 +191,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8097/member
 
 ## 6. 安全与运维提示
 
-- `playback/` 目录包含密钥与凭据文件，务必设为 `0700/0600` 并排除在版本库之外（`.gitignore` 已忽略 `playback/*`，仅放行 `playback/bin/playback`）。
+- `playback/` 目录包含适配器二进制、密钥与凭据文件，务必设为 `0700/0600` 并排除在版本库之外（`.gitignore` 已忽略整个 `playback/*`）；二进制从 GitHub Releases 下载或由源码编译。
 - 授权桥仅允许回环地址，密钥缺失或不足 32 字节时 woniu4k 会拒绝启用。
 - 播放地址签名包含 `u`（用户名）与有效期，适配器每次请求实时校验账号状态（禁用即时生效，不依赖缓存）。
 - 媒体库可见性按 `115-` / `光鸭-` 前缀限制属于展示面收敛；`/s`、`/gy/s` 播放授权仍独立校验绑定与禁用状态。

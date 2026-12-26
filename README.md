@@ -67,7 +67,7 @@ docker compose build && docker compose up -d
 - **媒体库命名**：普通用户只能看到名称以 `115-`（需绑定 115）或 `光鸭-`（需绑定光鸭）开头的媒体库，例如 `115-电影`；管理员不受限。
 - **播放方式**：仅 302 直连媒体源，不支持转码或 HLS，请使用客户端直接播放。
 - **密钥与凭据不入库**：`playback/state/`、`playback/shared/`、`.env`、`embyhub/config/` 均已被 `.gitignore` 排除，请妥善备份，不要提交到 Git。
-- **适配器二进制与源码随仓库提供**：`playback/bin/playback`（Linux x86-64）与 `go-playback/`（Go 1.27 源码）同源；ARM64 可自行交叉编译替换，见 [go-playback/README.md](go-playback/README.md)。
+- **适配器二进制不入库**：播放适配器 `playback/bin/playback` 从 GitHub Releases 下载（`playback-linux-amd64` / `playback-linux-arm64` 与 `SHA256SUMS`），也可由 `go-playback/`（Go 1.27 源码）自行编译，见 [go-playback/README.md](go-playback/README.md)。
 
 ## 文档导航
 
@@ -93,7 +93,7 @@ docker compose build && docker compose up -d
 | `internal/licensesdk/` | 授权校验空实现（开源版不连接授权服务） |
 | `Dockerfile` | 主服务镜像构建文件（仅构建 `woniu4k` 镜像） |
 | `compose.yaml` / `compose.source.yaml` | 镜像部署 / 源码构建编排 |
-| `playback/bin/playback` | Linux x86-64 播放适配器二进制（随仓库提供） |
+| `playback/bin/playback` | 播放适配器二进制（从 GitHub Releases 下载或自行编译，不入库） |
 | `playback/state/`、`playback/shared/` | 本地密钥与播放凭据（运行数据，不入库） |
 | `go-playback/` | 播放适配器完整 Go 源码与构建说明 |
 | `embyhub/` | EmbyHub 门户/管理后台编排与增量层（`Dockerfile`、`docker-compose.yml`、`overlay/`） |

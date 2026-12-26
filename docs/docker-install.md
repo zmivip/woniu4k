@@ -70,7 +70,7 @@ git clone git@github.com:zmivip/woniu4k.git /opt/woniu4k
 cd /opt/woniu4k
 ```
 
-> 如果只做镜像部署，部署目录最少需要 `compose.yaml`、`.env.example` 与整个 `playback/` 目录（其中 `playback/bin/playback` 为随仓库提供的适配器二进制，其余密钥按第 4 节生成）；`embyhub/` 目录用于部署 EmbyHub。
+> 如果只做镜像部署，部署目录最少需要 `compose.yaml`、`.env.example` 与整个 `playback/` 目录（其中 `playback/bin/playback` 为适配器二进制，需从 GitHub Releases 下载，其余密钥按第 4 节生成）；`embyhub/` 目录用于部署 EmbyHub。
 
 ## 4. 准备 `playback/` 目录（必做）
 
@@ -98,16 +98,18 @@ chmod 700 playback/shared/cookies playback/shared/member \
           playback/shared/member/bindings playback/state/gy/users
 ```
 
-适配器二进制 `playback/bin/playback`（Linux x86-64）已随仓库提供，确认存在且可执行即可，无需额外拷贝：
+适配器二进制 `playback/bin/playback` 不再随仓库入库，需从 GitHub Releases 下载对应架构的文件（将 `v0.1.0` 替换为最新版本号）：
 
 ```bash
-chmod +x playback/bin/playback   # 权限丢失时执行
+curl -fL -o playback/bin/playback \
+  https://github.com/zmivip/woniu4k/releases/download/v0.1.0/playback-linux-amd64
+chmod +x playback/bin/playback
 ```
 
-- **完整部署**（含 115 / 光鸭播放改写）：直接使用仓库内的 `playback/bin/playback`；ARM64 服务器可用仓库内的 `go-playback/` 源码交叉编译替换（需 Go 1.27，见 [go-playback/README.md](../go-playback/README.md)）。
+- **完整部署**（含 115 / 光鸭播放改写）：amd64 服务器下载 `playback-linux-amd64`，ARM64 服务器下载 `playback-linux-arm64`；也可用仓库内 `go-playback/` 源码交叉编译（需 Go 1.27，见 [go-playback/README.md](../go-playback/README.md)）。同一 Release 附带 `SHA256SUMS` 可校验下载文件。
 - **仅主服务**（不做播放改写）：可只启动 `woniu4k` 与 `postgres`（见第 7 节），`.env` 中 `PLAYBACK_REWRITE` 留空，仍建议先完成本节目录初始化以免挂载点被建成目录。
 
-> 密钥与凭据文件（`playback/state/`、`playback/shared/` 等）切勿提交到 Git，已在 `.gitignore` 中排除；随仓库入库的只有 `playback/bin/playback` 二进制与 `go-playback/` 源码（源码不含任何密钥，运行时从上述文件读取）。目录与文件字节契约详见 [playback-member.md](playback-member.md)。
+> 密钥与凭据文件（`playback/state/`、`playback/shared/` 等）切勿提交到 Git，整个 `playback/` 已在 `.gitignore` 中排除；仓库只收录 `go-playback/` 源码（不含任何密钥），适配器二进制通过 GitHub Releases 发布。目录与文件字节契约详见 [playback-member.md](playback-member.md)。
 
 ## 5. 配置 `.env`
 

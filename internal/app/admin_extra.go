@@ -32,6 +32,28 @@ func (a *App) canPlay(uid string) bool {
 	e := a.db.QueryRow("SELECT allowed FROM user_playback WHERE user_id=?", uid).Scan(&allowed)
 	return e == sql.ErrNoRows || (e == nil && allowed)
 }
+
+// allowAdminPlay reports whether administrator accounts may use playback.
+// Administrators are blocked from playback by default. Set ALLOW_ADMIN_PLAY=1
+// (true/yes/on) or the settings key allow_admin_play (PUT /admin/site
+// {"AllowAdminPlay": true}) to allow it; the environment variable takes
+// precedence over the stored setting. Administrators still need a provider
+// binding and credential file before the adapter authorizes playback.
+func (a *App) allowAdminPlay() bool {
+	// A non-empty environment variable is an explicit override; an empty one
+	// (the compose default) defers to the stored setting.
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("ALLOW_ADMIN_PLAY"))); v != "" {
+		switch v {
+		case "1", "true", "yes", "on":
+			return true
+		}
+		return false
+	}
+	if a.db == nil {
+		return false
+	}
+	return a.settingValue("allow_admin_play") == "1"
+}
 func mediaPath(p string) string {
 	p = filepath.Clean(p)
 	if p == "/vol1/1000/strm" {

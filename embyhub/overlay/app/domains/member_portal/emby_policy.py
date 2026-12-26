@@ -37,6 +37,10 @@ def sync_member_policy(media, user_id, *, has_115, has_guangya, active):
         raise RuntimeError("Cannot read Emby libraries")
     libraries = libraries_response.json()
     current = read_member_policy(media, user_id)
+    if current.get("IsAdministrator"):
+        # Administrators keep unrestricted access; binding only stores
+        # credentials for them and must never rewrite their policy.
+        return current
     desired = binding_policy(current, libraries, has_115, has_guangya, active)
     desired["IsAdministrator"] = False
     return write_member_policy(media, user_id, desired)

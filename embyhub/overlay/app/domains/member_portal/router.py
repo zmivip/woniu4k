@@ -64,11 +64,10 @@ def _user(request: Request):
             return None
         actual = response.json()
         policy = actual.get("Policy", {})
-        if (
-            policy.get("IsDisabled")
-            or policy.get("IsAdministrator")
-            or actual.get("Name") != user.get("Name")
-        ):
+        # Administrators may store provider bindings too (playback stays gated
+        # by woniu4k's allow_admin_play switch); only disabled accounts and
+        # identity mismatches are rejected here.
+        if policy.get("IsDisabled") or actual.get("Name") != user.get("Name"):
             return None
     except Exception:
         return None

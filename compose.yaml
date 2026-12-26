@@ -38,6 +38,8 @@ services:
       # 播放凭据授权桥监听 127.0.0.1:19409。密钥与凭据目录由本目录 playback/ 持久化。
       PLAYBACK_REWRITE: ${PLAYBACK_REWRITE:-}
       PUBLIC_STREAM_BASE: ${PUBLIC_STREAM_BASE:-}
+      # 管理员播放开关：留空/0 禁止管理员播放（默认）；1/true 允许（管理员仍需绑定网盘凭据）
+      ALLOW_ADMIN_PLAY: ${ALLOW_ADMIN_PLAY:-}
       STREAM_KEY_FILE: /app/playback/state/secret.key
       GY_DIR: /app/playback/gy
       # 光鸭 STRM 载体主机白名单（逗号分隔，host/* 额外允许 /s/<路径>）；留空用内置默认

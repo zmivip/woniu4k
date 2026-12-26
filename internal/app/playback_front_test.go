@@ -301,6 +301,41 @@ func TestPlaybackFrontMemberAuthorize(t *testing.T) {
 			t.Fatalf("accepted %q/%q", tc.member, tc.provider)
 		}
 	}
+	// Administrators are blocked by default; ALLOW_ADMIN_PLAY or the
+	// allow_admin_play setting enables them once credentials are bound.
+	write(filepath.Join(dataDir, "bindings", "bob.json"), `{"member":"bob","providers":{"115":{"at":1}}}`)
+	write(filepath.Join(cookieDir, "bob.ck.enc"), "enc")
+	if p.authorizeMember(a, "bob", "115") {
+		t.Fatal("admin accepted by default")
+	}
+	if _, e := a.db.Exec("INSERT INTO settings(k,v) VALUES('allow_admin_play','1') ON CONFLICT(k) DO UPDATE SET v=excluded.v"); e != nil {
+		t.Fatal(e)
+	}
+	if !p.authorizeMember(a, "bob", "115") {
+		t.Fatal("admin rejected with allow_admin_play setting")
+	}
+	if _, e := a.db.Exec("DELETE FROM settings WHERE k='allow_admin_play'"); e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("ALLOW_ADMIN_PLAY", "1")
+	if !p.authorizeMember(a, "bob", "115") {
+		t.Fatal("admin rejected with ALLOW_ADMIN_PLAY=1")
+	}
+	t.Setenv("ALLOW_ADMIN_PLAY", "0")
+	if p.authorizeMember(a, "bob", "115") {
+		t.Fatal("admin accepted with ALLOW_ADMIN_PLAY=0")
+	}
+	// The environment variable overrides an enabled stored setting.
+	if _, e := a.db.Exec("INSERT INTO settings(k,v) VALUES('allow_admin_play','1') ON CONFLICT(k) DO UPDATE SET v=excluded.v"); e != nil {
+		t.Fatal(e)
+	}
+	if p.authorizeMember(a, "bob", "115") {
+		t.Fatal("ALLOW_ADMIN_PLAY=0 did not override stored setting")
+	}
+	if _, e := a.db.Exec("DELETE FROM settings WHERE k='allow_admin_play'"); e != nil {
+		t.Fatal(e)
+	}
+
 	// Missing credential for one provider only blocks that provider.
 	if e := os.Remove(cookie); e != nil {
 		t.Fatal(e)

@@ -269,6 +269,21 @@ func TestAdminSiteSettings(t *testing.T) {
 	if _, m = opsAdmin(t, a, "GET", "/emby/admin/site", ""); m["ServerName"] != "我的影库" || m["Notice"] != "" {
 		t.Fatalf("partial update broke fields: %v", m)
 	}
+	if m["AllowAdminPlay"] != false {
+		t.Fatalf("admin playback should default to disabled: %v", m)
+	}
+	if w, m = opsAdmin(t, a, "PUT", "/emby/admin/site", `{"AllowAdminPlay":true}`); w.Code != 200 || m["AllowAdminPlay"] != true {
+		t.Fatalf("enable admin play failed: status=%d body=%s", w.Code, w.Body.String())
+	}
+	if !a.allowAdminPlay() {
+		t.Fatal("AllowAdminPlay setting not applied")
+	}
+	if _, m = opsAdmin(t, a, "GET", "/emby/admin/site", ""); m["AllowAdminPlay"] != true {
+		t.Fatalf("AllowAdminPlay not persisted: %v", m)
+	}
+	if w, m = opsAdmin(t, a, "PUT", "/emby/admin/site", `{"AllowAdminPlay":false}`); w.Code != 200 || m["AllowAdminPlay"] != false {
+		t.Fatalf("disable admin play failed: status=%d body=%s", w.Code, w.Body.String())
+	}
 	if w, _ = opsAdmin(t, a, "DELETE", "/emby/admin/site", ""); w.Code != 405 {
 		t.Fatalf("DELETE status=%d", w.Code)
 	}

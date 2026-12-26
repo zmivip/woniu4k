@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-12-26 — 管理员播放开关
+
+- 新增管理员播放开关（默认仍禁止管理员播放）：环境变量 `ALLOW_ADMIN_PLAY=1/true/yes/on`（优先）或设置项 `allow_admin_play`（`PUT /admin/site {"AllowAdminPlay": true}`，`GET /admin/site` 返回当前值）；开启后管理员通过适配器授权桥仍需绑定对应网盘凭据。
+- EmbyHub 会员模块允许管理员账号绑定 115/光鸭凭据（`router.py` 不再因 `IsAdministrator` 拒绝），且 `sync_member_policy` 对管理员跳过策略改写，保留管理员不受限的媒体库权限。
+- compose 两份编排透传 `ALLOW_ADMIN_PLAY`，`.env.example`、`ENV_GUIDE.md`、`docs/ops-console.md`、`docs/source-deploy.md`、`README.md` 同步说明；补充 Go 单测覆盖开关默认值、设置项与 `ALLOW_ADMIN_PLAY` 行为。
+
 ## 2026-12-26 — 版本发布、二进制移出仓库与 gofmt 检查
 
 - 发布流程：新增 `.github/workflows/release.yml`，推送 `v*` 标签时用 Go 1.27 构建 `playback-linux-amd64` / `playback-linux-arm64`（附 `SHA256SUMS`）并自动创建 GitHub Release；`docker-image.yml` 在标签推送时追加 semver 镜像标签（`vX.Y.Z`、`vX.Y`），`latest` 与日期标签仅在默认分支更新。

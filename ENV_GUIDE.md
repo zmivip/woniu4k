@@ -38,6 +38,7 @@ chmod 600 .env
 | --- | --- | --- |
 | `PLAYBACK_REWRITE` | 设为 `1` 启用 STRM 播放链接改写与签名地址；留空关闭 | 空 |
 | `PUBLIC_STREAM_BASE` | 客户端可访问的公网入口（`scheme://host[:port]`，不带路径），签名播放地址基于它生成，如 `http://服务器IP:8097` 或 `https://emby.example.com` | 空 |
+| `ALLOW_ADMIN_PLAY` | 管理员播放开关：`1`/`true`/`yes`/`on` 允许管理员播放（管理员仍需绑定网盘凭据）；留空时沿用设置项 `allow_admin_play`（默认禁止），非空的其他值（如 `0`）强制禁止并覆盖设置项 | 空（默认禁止） |
 | `GY_STRM_HOSTS` | 光鸭 STRM 载体主机白名单（逗号分隔，端口固定 `19120`）：`host` 仅允许 `/s`，`host/*` 额外允许 `/s/<路径>`（剧集载体）；格式错误会导致启动失败；同时透传给 `woniu4k-gy` sidecar | `172.17.0.1,101.42.104.195/*` |
 | `P115_CARRIER_HOSTS` | 仅 `woniu4k-p115` sidecar 读取：115 STRM 载体主机白名单（`host:port` 逗号分隔）；非法条目会被忽略 | `172.17.0.1:9100,127.0.0.1:9100` |
 

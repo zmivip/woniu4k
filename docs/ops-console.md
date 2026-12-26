@@ -38,7 +38,7 @@ woniu4k 不提供内置 Web 后台页面与文件管理页面（`web/index.html`
 | GET | `/admin/system` | 系统监控：CPU / 内存 / 磁盘 / 数据库 / 进程 / 负载、条目 / 用户 / 媒体库计数、播放状态、活动摘要、`ScanPaused`、站点信息、`ServerTime` |
 | GET | `/admin/playback` | 播放中心：`LeaseSeconds=180` 内的活跃会话（含空闲秒数、租约剩余、状态 `playing/idle`）、最近续播记录、`Summary` 计数、最近播放错误 |
 | GET | `/admin/tasks` | 任务与日志中心：最近 80 条任务、`Counts`、`Paused`、定时扫描计划 `Schedule`、最近 14 个备份文件、`BackupDir`、最近错误 |
-| GET/PUT | `/admin/site` | 站点设置：`ServerName/Notice/PlaybackRewrite/PublicURL/DeviceLeaseSeconds/DataDir/BackupDir/Version/ServerId`；PUT 接收 `ServerName`（1–128 字符，禁 `\r\n\0<>`）、`Notice`（≤1000 rune，禁 NUL） |
+| GET/PUT | `/admin/site` | 站点设置：`ServerName/Notice/PlaybackRewrite/AllowAdminPlay/PublicURL/DeviceLeaseSeconds/DataDir/BackupDir/Version/ServerId`；PUT 接收 `ServerName`（1–128 字符，禁 `\r\n\0<>`）、`Notice`（≤1000 rune，禁 NUL）、`AllowAdminPlay`（布尔，管理员播放开关，默认 `false`，环境变量 `ALLOW_ADMIN_PLAY` 优先） |
 | GET | `/admin/logs` | 实时日志与错误记录 |
 | POST | `/admin/backup` | 数据备份 |
 | GET/POST/DELETE | `/admin/keys`（及 `/auth/keys`） | API 密钥管理（EmbyHub 对接用） |

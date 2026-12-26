@@ -561,9 +561,10 @@ func (a *App) servePlaybackFront(w http.ResponseWriter, r *http.Request, u User,
 }
 
 // authorizeMember mirrors app/domains/member_portal/playback_bridge.py for the
-// p115/gy adapters: the member must be an existing non-admin woniu4k user with
-// playback allowed, hold a binding record for the provider, and own a regular
-// (non-symlink) credential file.
+// p115/gy adapters: the member must be an existing woniu4k user with playback
+// allowed, hold a binding record for the provider, and own a regular
+// (non-symlink) credential file. Administrators are rejected unless
+// allow_admin_play is enabled (see App.allowAdminPlay).
 func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
 	if p == nil || a == nil {
 		return false
@@ -576,7 +577,10 @@ func (p *playbackFront) authorizeMember(a *App, member, provider string) bool {
 	}
 	var uid string
 	var admin bool
-	if e := a.db.QueryRow("SELECT id, admin FROM users WHERE name=?", member).Scan(&uid, &admin); e != nil || admin {
+	if e := a.db.QueryRow("SELECT id, admin FROM users WHERE name=?", member).Scan(&uid, &admin); e != nil {
+		return false
+	}
+	if admin && !a.allowAdminPlay() {
 		return false
 	}
 	if a.memberBlockedByID(uid) != "" {

@@ -600,6 +600,7 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 			"ServerName":         a.displayName(),
 			"Notice":             a.siteNotice(),
 			"PlaybackRewrite":    a.playFront != nil,
+			"AllowAdminPlay":     a.allowAdminPlay(),
 			"PublicURL":          os.Getenv("PUBLIC_URL"),
 			"DeviceLeaseSeconds": 180,
 			"DataDir":            mediaInfoRoot(),
@@ -609,8 +610,9 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodPut:
 		var b struct {
-			ServerName *string
-			Notice     *string
+			ServerName     *string
+			Notice         *string
+			AllowAdminPlay *bool
 		}
 		if !body(w, r, &b) {
 			return
@@ -649,12 +651,23 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if b.AllowAdminPlay != nil {
+			v := "0"
+			if *b.AllowAdminPlay {
+				v = "1"
+			}
+			if _, e = tx.Exec("INSERT INTO settings(k,v) VALUES('allow_admin_play',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", v); e != nil {
+				fail(w, 500, "保存失败")
+				return
+			}
+		}
 		if e = tx.Commit(); e != nil {
 			fail(w, 500, "保存失败")
 			return
 		}
 		respond(w, M{
 			"ok": true, "ServerName": a.displayName(), "Notice": a.siteNotice(),
+			"AllowAdminPlay": a.allowAdminPlay(),
 		})
 	default:
 		fail(w, 405, "GET or PUT required")

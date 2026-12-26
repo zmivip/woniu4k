@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -56,13 +58,13 @@ func (a *App) indexMetadataGeneration(lib, generation string, jobs ...string) er
 		for rows.Next() {
 			x, e := readItem(rows)
 			if e != nil {
-				rows.Close()
+				closeQuietly(rows)
 				return e
 			}
 			batch = append(batch, x)
 		}
 		e = rows.Err()
-		rows.Close()
+		closeQuietly(rows)
 		if e != nil {
 			return e
 		}
@@ -90,7 +92,7 @@ func (a *App) indexMetadataGeneration(lib, generation string, jobs ...string) er
 			}
 		}
 		if e != nil {
-			tx.Rollback()
+			rollbackTx(tx)
 			return e
 		}
 		if e = tx.Commit(); e != nil {
@@ -166,7 +168,9 @@ func (a *App) imagePath(i, kind string) string {
 		}
 		if strings.HasPrefix(i, "person-") {
 			var p string
-			a.db.QueryRow("SELECT thumb FROM item_people WHERE person=? AND thumb<>'' ORDER BY item LIMIT 1", i).Scan(&p)
+			if err := a.db.QueryRow("SELECT thumb FROM item_people WHERE person=? AND thumb<>'' ORDER BY item LIMIT 1", i).Scan(&p); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				logErr("load person thumb", err)
+			}
 			var failed int
 			if a.db.QueryRow("SELECT 1 FROM actor_image_failures WHERE person=? AND path=? AND expires>?", i, p, time.Now().Unix()).Scan(&failed) == nil {
 				return ""
@@ -235,12 +239,12 @@ func (a *App) imagePath(i, kind string) string {
 func (a *App) imageTag(i, kind, p string) string {
 	secret := a.cursorSecret
 	if secret == "" {
-		a.db.QueryRow("SELECT v FROM settings WHERE k='image_secret'").Scan(&secret)
+		secret = a.settingValue("image_secret")
 	}
 	revision := p
 	if p == "cover" {
 		var b []byte
-		a.db.QueryRow("SELECT data FROM covers WHERE id=?", i).Scan(&b)
+		logErr("load cover data", a.db.QueryRow("SELECT data FROM covers WHERE id=?", i).Scan(&b))
 		revision = digest(string(b))
 	} else if st, e := os.Stat(p); e == nil {
 		revision += fmt.Sprint(st.ModTime().UnixNano(), st.Size())
@@ -271,7 +275,7 @@ func (a *App) decorateImages(x Item, m M) {
 	m["DateCreated"] = time.Unix(0, x.Mtime).UTC().Format(time.RFC3339)
 	if x.Kind == "Series" || x.Kind == "Season" {
 		var n int
-		a.db.QueryRow("SELECT count(*) FROM items WHERE parent=?", x.ID).Scan(&n)
+		logErr("count child items", a.db.QueryRow("SELECT count(*) FROM items WHERE parent=?", x.ID).Scan(&n))
 		m["ChildCount"] = n
 	}
 	if x.Kind == "Season" {
@@ -374,7 +378,7 @@ func (a *App) serveImage(w http.ResponseWriter, r *http.Request, i string) {
 		}
 		w.Header().Set("Content-Type", "image/png")
 		if r.Method != "HEAD" {
-			png.Encode(w, img)
+			_ = png.Encode(w, img)
 		}
 		return
 	}
@@ -408,7 +412,7 @@ func (a *App) serveImage(w http.ResponseWriter, r *http.Request, i string) {
 		return
 	}
 	if f, e := os.Open(path); e == nil {
-		defer f.Close()
+		defer closeQuietly(f)
 		if serveThumbnail(w, r, f) {
 			return
 		}
@@ -586,10 +590,10 @@ func (a *App) personDTO(u User, i, name string) M {
 			for _, id := range ids {
 				args = append(args, id)
 			}
-			a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+placeholders(len(ids))+"))", args...).Scan(&n)
+			logErr("count person items", a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=? AND item IN (SELECT id FROM items WHERE lib IN ("+placeholders(len(ids))+"))", args...).Scan(&n))
 		}
 	} else {
-		a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=?", i).Scan(&n)
+		logErr("count person items", a.db.QueryRow("SELECT count(DISTINCT item) FROM item_people WHERE person=?", i).Scan(&n))
 	}
 	m["MovieCount"] = n
 	return m
@@ -696,14 +700,14 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 	for rows.Next() {
 		var pair [2]string
 		if e = rows.Scan(&pair[0], &pair[1]); e != nil {
-			rows.Close()
+			closeQuietly(rows)
 			fail(w, 500, "演员读取失败")
 			return
 		}
 		pairs = append(pairs, pair)
 	}
 	e = rows.Err()
-	rows.Close()
+	closeQuietly(rows)
 	if e != nil {
 		fail(w, 500, "演员读取失败")
 		return
@@ -763,12 +767,15 @@ func (a *App) genres(w http.ResponseWriter, r *http.Request, u User, list bool) 
 		fail(w, 500, "类型查询失败")
 		return
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	names := []string{}
 	out := []M{}
 	for rows.Next() {
 		var n string
-		rows.Scan(&n)
+		if err := rows.Scan(&n); err != nil {
+			logErr("scan genre", err)
+			continue
+		}
 		names = append(names, n)
 		out = append(out, M{"Id": "genre-" + digest(n)[:32], "Name": n, "Type": "Genre", "ImageTags": M{}})
 	}
@@ -850,7 +857,7 @@ func (a *App) browseFilters(r *http.Request, u User, where string, args []any, l
 					names = append(names, name)
 				}
 			}
-			rows.Close()
+			closeQuietly(rows)
 		}
 		if len(names) == 0 {
 			where += " AND 0=1"
@@ -901,7 +908,7 @@ func browseOrder(r *http.Request) string {
 
 func (a *App) markActorImageFailure(person, path string) {
 	if strings.HasPrefix(person, "person-") {
-		a.db.Exec("INSERT INTO actor_image_failures(person,path,expires) VALUES(?,?,?) ON CONFLICT(person) DO UPDATE SET path=excluded.path,expires=excluded.expires", person, path, time.Now().Add(time.Hour).Unix())
+		a.logExec("record actor image failure", "INSERT INTO actor_image_failures(person,path,expires) VALUES(?,?,?) ON CONFLICT(person) DO UPDATE SET path=excluded.path,expires=excluded.expires", person, path, time.Now().Add(time.Hour).Unix())
 	}
 }
 

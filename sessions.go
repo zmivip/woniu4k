@@ -111,7 +111,7 @@ func (a *App) sessionsFor(u User) []M {
 	if err != nil {
 		return out
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	for rows.Next() {
 		var uid, uname, dev, itemID string
 		var updated, pos int64
@@ -177,7 +177,7 @@ func (a *App) sessionRow(sid string) (uid, dev, itemID string, ok bool) {
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	for rows.Next() {
 		var u, d, it string
 		if rows.Scan(&u, &d, &it) != nil {
@@ -202,7 +202,7 @@ func (a *App) stopActivityBySession(uid, device, item string) {
 }
 
 func (a *App) dropSession(uid, device, itemID string) {
-	a.db.Exec("DELETE FROM plays WHERE user_id=? AND device=?", uid, device)
+	a.logExec("delete plays for dropped session", "DELETE FROM plays WHERE user_id=? AND device=?", uid, device)
 	a.stopActivityBySession(uid, device, itemID)
 	a.emitPlaybackStopFor(uid, device, itemID, "")
 }

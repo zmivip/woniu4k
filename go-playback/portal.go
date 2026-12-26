@@ -53,7 +53,7 @@ func newPortal(db *sql.DB, key []byte) http.Handler {
 		}
 		if r.URL.Path == "/login" {
 			if r.Method == "GET" {
-				fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><title>会员登录</title><form method="post"><input name="name" autocomplete="username" required><input name="pw" type="password" autocomplete="current-password" required><button>登录</button></form><h2>注册</h2><form method=post action=/register><input name=name placeholder=会员名 required><input name=pw type=password placeholder=密码 required><input name=qq placeholder=QQ><button>注册</button></form>`)
+				_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><title>会员登录</title><form method="post"><input name="name" autocomplete="username" required><input name="pw" type="password" autocomplete="current-password" required><button>登录</button></form><h2>注册</h2><form method=post action=/register><input name=name placeholder=会员名 required><input name=pw type=password placeholder=密码 required><input name=qq placeholder=QQ><button>注册</button></form>`)
 				return
 			}
 			if r.Method != "POST" {
@@ -113,7 +113,7 @@ func newPortal(db *sql.DB, key []byte) http.Handler {
 				http.Error(w, "method not allowed", 405)
 				return
 			}
-			fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><title>会员中心</title><h1>%s</h1><p>账号正常</p><p><a href=/bind/cookie>绑定115 Cookie</a> · <a href=/admin>会员管理</a> · <a href=/logout>退出登录</a></p>", html.EscapeString(name))
+			_, _ = fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><title>会员中心</title><h1>%s</h1><p>账号正常</p><p><a href=/bind/cookie>绑定115 Cookie</a> · <a href=/admin>会员管理</a> · <a href=/logout>退出登录</a></p>", html.EscapeString(name))
 		default:
 			http.NotFound(w, r)
 		}

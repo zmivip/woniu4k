@@ -40,7 +40,7 @@ func cookieRoutes(db *sql.DB, key []byte, dir string, cookieKey []byte, validate
 		h.Write([]byte("cookie-bind:" + strconv.FormatInt(id, 10)))
 		csrf := hex.EncodeToString(h.Sum(nil))
 		if r.Method == "GET" {
-			fmt.Fprintf(w, `<!doctype html><meta charset=utf-8><title>绑定115</title><h1>输入115 Cookie</h1><form method=post><input type=hidden name=csrf value="%s"><textarea name=cookie required autocomplete=off></textarea><button>验证并绑定</button></form>`, csrf)
+			_, _ = fmt.Fprintf(w, `<!doctype html><meta charset=utf-8><title>绑定115</title><h1>输入115 Cookie</h1><form method=post><input type=hidden name=csrf value="%s"><textarea name=cookie required autocomplete=off></textarea><button>验证并绑定</button></form>`, csrf)
 			return
 		}
 		if r.Method != "POST" {
@@ -79,7 +79,7 @@ func validate115Cookie(cookie string) bool {
 	if e != nil {
 		return false
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	if res.StatusCode != 200 {
 		return false
 	}

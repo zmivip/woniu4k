@@ -95,7 +95,7 @@ func (o *playbackObservation) response(source map[string]json.RawMessage) {
 	o.Reason = "verified_metadata"
 	o.Sources = 1
 	var container string
-	json.Unmarshal(source["Container"], &container)
+	logErr("decode media source container", json.Unmarshal(source["Container"], &container))
 	switch strings.ToLower(container) {
 	case "mkv", "matroska":
 		o.Container = "matroska"

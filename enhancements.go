@@ -75,7 +75,7 @@ func (a *App) enhancementSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "保存失败")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	for k, v := range map[string]*bool{"proxy_debug": b.ProxyDebug, "fast_cdn": b.FastCDN, "watch_enabled": b.WatchEnabled, "search_by_initials": b.SearchByInitials, "hide_missing_actor_images": b.HideMissingActorImages, "merge_versions_folder": b.MergeVersionsInFolder, "merge_versions_libraries": b.MergeVersionsAcrossLibraries} {
 		if v == nil {
 			continue

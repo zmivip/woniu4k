@@ -93,7 +93,7 @@ func newP115(key []byte, resolve shareResolver) http.Handler {
 			http.Error(w, "upstream unavailable", 502)
 			return
 		}
-		defer resp.Body.Close()
+		defer closeQuietly(resp.Body)
 		// Never forward upstream Set-Cookie or an unchecked redirect to the client.
 		if resp.StatusCode != 200 && resp.StatusCode != 206 && resp.StatusCode != 416 {
 			logPlaybackError("", u, "115", "p115", "", fileID, 502, "upstream_rejected")
@@ -107,7 +107,7 @@ func newP115(key []byte, resolve shareResolver) http.Handler {
 		}
 		w.WriteHeader(resp.StatusCode)
 		if r.Method != "HEAD" {
-			io.Copy(w, resp.Body)
+			_, _ = io.Copy(w, resp.Body)
 		}
 	})
 }

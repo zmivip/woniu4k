@@ -1,8 +1,10 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -79,7 +81,7 @@ func readSidecar(x Item) sidecar {
 		}
 		var n sidecar
 		e = xml.NewDecoder(io.LimitReader(f, 2<<20)).Decode(&n)
-		f.Close()
+		closeQuietly(f)
 		if e == nil {
 			return n
 		}
@@ -253,7 +255,9 @@ func (a *App) viewerDTO(x Item, r *http.Request, u User) M {
 		delete(m, "Path")
 		var pos int64
 		var played bool
-		a.db.QueryRow("SELECT position,played FROM userdata WHERE user_id=? AND item=?", u.ID, x.ID).Scan(&pos, &played)
+		if err := a.db.QueryRow("SELECT position,played FROM userdata WHERE user_id=? AND item=?", u.ID, x.ID).Scan(&pos, &played); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			logErr("load userdata", err)
+		}
 		m["UserData"] = M{"PlaybackPositionTicks": pos, "Played": played, "IsFavorite": false, "Key": x.ID}
 	}
 	if x.URL != "" {
@@ -317,13 +321,13 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 	for rows.Next() {
 		v, e := readItem(rows)
 		if e != nil {
-			rows.Close()
+			closeQuietly(rows)
 			fail(w, 500, "读取失败")
 			return
 		}
 		items = append(items, v)
 	}
-	rows.Close()
+	closeQuietly(rows)
 	a.tmdbEnsureList(r.Context(), items)
 	out := a.listDTOs(items, r, u)
 	respond(w, M{"Items": out, "TotalRecordCount": len(out)})
@@ -386,10 +390,10 @@ func mergeCachedMedia(dst, cache M) {
 	if cache["Partial"] == true {
 		raw, _ := json.Marshal(cache["MediaStreams"])
 		var partial []M
-		json.Unmarshal(raw, &partial)
+		logErr("decode partial media streams", json.Unmarshal(raw, &partial))
 		raw, _ = json.Marshal(dst["MediaStreams"])
 		var streams []M
-		json.Unmarshal(raw, &streams)
+		logErr("decode media streams", json.Unmarshal(raw, &streams))
 		for _, p := range partial {
 			if p["Type"] == "Video" {
 				for _, v := range streams {

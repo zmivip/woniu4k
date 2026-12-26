@@ -64,7 +64,7 @@ func main() {
 		if e != nil {
 			log.Fatal("database unavailable")
 		}
-		defer db.Close()
+		defer closeQuietly(db)
 		db.SetMaxOpenConns(1)
 		if db.Ping() != nil {
 			log.Fatal("database unavailable")
@@ -81,7 +81,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Forwarded-Proto") == "https" && (r.RemoteAddr[:min(len(r.RemoteAddr), 10)] == "127.0.0.1:") {
@@ -96,7 +96,7 @@ func main() {
 		<-done
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		server.Shutdown(ctx)
+		logErr("shutdown http server", server.Shutdown(ctx))
 	}()
 	log.Printf("service=%s listening=%s", mode, addr)
 	if e := server.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {

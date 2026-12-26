@@ -38,7 +38,7 @@ func (a embyAdmin) request(ctx context.Context, method, path string, body any, o
 	if e != nil {
 		return errors.New("Emby unavailable")
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return errors.New("Emby request rejected")
 	}

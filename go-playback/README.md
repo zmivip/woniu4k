@@ -1,9 +1,9 @@
 # go-playback（播放适配器完整源码）
 
-本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（18 个 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2855 行，另有 `gy_front_test.go` 单元测试），与仓库随附的 Linux x86-64 二进制同源：
+本目录是 woniu4k 播放适配器 `playback/bin/playback` 的完整 Go 源码（19 个 `.go` 文件 + `go.mod` / `go.sum`，全部 `package main`，约 2882 行，另有 `gy_front_test.go` 单元测试），与仓库随附的 Linux x86-64 二进制同源：
 
 - 来源：`wn4k-playback-20261221.tar.gz` 中的 `opt/embypulse-member-release/go-playback/`。
-- 仓库预编译二进制 `playback/bin/playback` 于 2026-12-26 用 Go 1.27.0 重新编译（包含 `GY_STRM_HOSTS` / `P115_CARRIER_HOSTS` 白名单支持），sha256 为 `c4428ca8e9a8112286ae647b14921d7d78098b6b58ec057401cfb15bf7b57e3e`；初版包内二进制的 sha256 为 `630e94be32b2366107d78685a7df7592305c640495a9d853fa87c80a66d0b32e`。
+- 仓库预编译二进制 `playback/bin/playback` 于 2026-12-26 用 Go 1.27.0 重新编译（包含 `GY_STRM_HOSTS` / `P115_CARRIER_HOSTS` 白名单支持与忽略错误处理收敛），sha256 为 `dc12b62735c136e3908619e2bbd5ba976787c162da7dabccbf0a39d3baf8e3eb`；此前的 sha256 为 `c4428ca8e9a8112286ae647b14921d7d78098b6b58ec057401cfb15bf7b57e3e`，初版包内二进制的 sha256 为 `630e94be32b2366107d78685a7df7592305c640495a9d853fa87c80a66d0b32e`。
 - 源码不包含任何密钥或用户凭据：所有密钥/凭据均在运行时从 `KEY_FILE`、`COOKIE_KEY_FILE`、`MEMBER_AUTH_KEY_FILE` 指向的文件读取，这些文件仍被 `.gitignore` 排除，不入库。
 - 包内另一份 `opt/emby-go/`（16 个 `.go` 的旧 `peripheral` 副本，缺少 `playback_bridge.go`、`playback_errors.go` 且与 5 个文件有差异）是历史遗留版本，未收录。
 

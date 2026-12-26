@@ -65,7 +65,7 @@ func (a *App) commitSnapshot(lib string, current fileSnapshot, allowEmpty bool, 
 	if e != nil {
 		return e
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	// Use a temporary inventory to reconcile against the catalog, including a first scan.
 	if _, e = tx.Exec("CREATE TEMP TABLE present_media(path TEXT PRIMARY KEY) ON COMMIT DROP"); e != nil {
 		return e
@@ -79,13 +79,13 @@ func (a *App) commitSnapshot(lib string, current fileSnapshot, allowEmpty bool, 
 		if strings.EqualFold(filepath.Ext(p), ".strm") {
 			count++
 			if _, e = stmt.Exec(p); e != nil {
-				stmt.Close()
+				_ = stmt.Close()
 				return e
 			}
 		}
 	}
 	if _, e = stmt.Exec(); e != nil {
-		stmt.Close()
+		_ = stmt.Close()
 		return e
 	}
 	if e = stmt.Close(); e != nil {

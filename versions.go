@@ -50,7 +50,7 @@ func (a *App) versions(x Item) []Item {
 	if e != nil {
 		return []Item{x}
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	out := []Item{x}
 	for rows.Next() {
 		v, e := readItem(rows)

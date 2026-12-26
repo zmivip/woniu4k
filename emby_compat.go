@@ -117,7 +117,7 @@ func (a *App) compatUserNew(w http.ResponseWriter, r *http.Request, u User) {
 		fail(w, 500, "保存失败")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	_, e = tx.Exec("INSERT INTO users VALUES(?,?,?,?,?,?)", uid, b.Name, string(h), false, false, 2)
 	if e == nil {
 		e = tx.Commit()
@@ -161,8 +161,8 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 				return
 			}
 			if disabled {
-				a.db.Exec("DELETE FROM tokens WHERE user_id=?", uid)
-				a.db.Exec("DELETE FROM plays WHERE user_id=?", uid)
+				a.logExec("revoke tokens for disabled user", "DELETE FROM tokens WHERE user_id=?", uid)
+				a.logExec("clear plays for disabled user", "DELETE FROM plays WHERE user_id=?", uid)
 			}
 		}
 	}
@@ -212,7 +212,7 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 			// Round-tripping the policy EmbyHub read back from GET /Users/{id}
 			// must not freeze the computed folder list, and an empty list must
 			// not lock the account out of its provider-scoped libraries.
-			a.db.Exec("DELETE FROM user_folder_policy WHERE user_id=?", uid)
+			a.logExec("clear user folder policy", "DELETE FROM user_folder_policy WHERE user_id=?", uid)
 		} else {
 			rawFolders, _ := json.Marshal(folders)
 			enable := int64(0)
@@ -381,7 +381,7 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 					d.last = t
 				}
 			}
-			rows.Close()
+			closeQuietly(rows)
 		}
 		if rows, err := a.db.Query(`SELECT p.device, p.user_id, COALESCE(u.name,''), p.updated FROM plays p LEFT JOIN users u ON u.id=p.user_id`); err == nil {
 			for rows.Next() {
@@ -399,7 +399,7 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 					d.last = t
 				}
 			}
-			rows.Close()
+			closeQuietly(rows)
 		}
 		a.activity.mu.Lock()
 		for _, v := range a.activity.entries {
@@ -459,7 +459,7 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 					list = append(list, p)
 				}
 			}
-			rows.Close()
+			closeQuietly(rows)
 		}
 		for _, p := range list {
 			a.dropSession(p.uid, id, p.item)
@@ -471,8 +471,8 @@ func (a *App) compatDevices(w http.ResponseWriter, r *http.Request, u User) {
 			}
 		}
 		a.activity.mu.Unlock()
-		a.db.Exec("DELETE FROM plays WHERE device=?", id)
-		a.db.Exec("DELETE FROM tokens WHERE device=?", id)
+		a.logExec("clear plays for device", "DELETE FROM plays WHERE device=?", id)
+		a.logExec("revoke tokens for device", "DELETE FROM tokens WHERE device=?", id)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		fail(w, 405, "method")
@@ -491,7 +491,7 @@ func (a *App) compatScheduledTasks(w http.ResponseWriter, r *http.Request, u Use
 		return
 	}
 	var scanning int
-	a.db.QueryRow("SELECT count(*) FROM libraries WHERE status='scanning'").Scan(&scanning)
+	logErr("count scanning libraries", a.db.QueryRow("SELECT count(*) FROM libraries WHERE status='scanning'").Scan(&scanning))
 	state := "Idle"
 	if scanning > 0 {
 		state = "Running"
@@ -684,7 +684,7 @@ func (a *App) compatCollections(w http.ResponseWriter, r *http.Request, u User) 
 			fail(w, 500, "保存失败")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		_, e = tx.Exec("INSERT INTO collections(id,name,created) VALUES(?,?,?)", cid, name, time.Now().Unix())
 		if e == nil {
 			for pos, itemID := range collectionIDs(r) {
@@ -711,7 +711,7 @@ func (a *App) compatCollections(w http.ResponseWriter, r *http.Request, u User) 
 			fail(w, 500, "读取失败")
 			return
 		}
-		defer rows.Close()
+		defer closeQuietly(rows)
 		out := []M{}
 		for rows.Next() {
 			var cid, name string
@@ -756,7 +756,7 @@ func (a *App) compatCollectionItems(w http.ResponseWriter, r *http.Request, u Us
 				continue
 			}
 			var maxPos int64
-			a.db.QueryRow("SELECT COALESCE(max(position),-1) FROM collection_items WHERE collection_id=?", cid).Scan(&maxPos)
+			logErr("load collection max position", a.db.QueryRow("SELECT COALESCE(max(position),-1) FROM collection_items WHERE collection_id=?", cid).Scan(&maxPos))
 			if _, e = a.db.Exec("INSERT INTO collection_items(collection_id,item_id,position) VALUES(?,?,?) ON CONFLICT DO NOTHING", cid, itemID, maxPos+1+int64(i)); e != nil {
 				break
 			}
@@ -868,7 +868,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 			}
 		}
 		var total int
-		a.db.QueryRow("SELECT count(*) FROM collection_items ci JOIN items i ON i.id=ci.item_id WHERE "+where, args...).Scan(&total)
+		logErr("count collection items", a.db.QueryRow("SELECT count(*) FROM collection_items ci JOIN items i ON i.id=ci.item_id WHERE "+where, args...).Scan(&total))
 		query := "SELECT i." + strings.ReplaceAll(cols, ",", ",i.") + " FROM collection_items ci JOIN items i ON i.id=ci.item_id WHERE " + where + " ORDER BY ci.position, i.name, i.id LIMIT ? OFFSET ?"
 		args = append(args, limit, start)
 		rows, e := a.db.Query(query, args...)
@@ -884,7 +884,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 			}
 			items = append(items, a.dto(x))
 		}
-		rows.Close()
+		closeQuietly(rows)
 		respond(w, M{"Items": items, "TotalRecordCount": total, "StartIndex": start})
 		return true
 	}
@@ -921,7 +921,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 			out = append(out, a.collectionDTO(cid, name, n))
 		}
 	}
-	rows.Close()
+	closeQuietly(rows)
 	respond(w, M{"Items": out, "TotalRecordCount": len(out), "StartIndex": 0})
 	return true
 }

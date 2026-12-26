@@ -50,7 +50,7 @@ func xiaoyaLink(r *http.Request, raw, endpoint string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolver request failed")
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	link := ""
 	switch res.StatusCode {
 	case 301, 302, 303, 307, 308:

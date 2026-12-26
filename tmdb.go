@@ -204,7 +204,7 @@ func (a *App) tmdbCachePut(key, data string, ttl time.Duration) {
 	if expires <= now {
 		expires = now + 60
 	}
-	a.db.Exec("INSERT INTO tmdb_cache(key,data,updated,expires) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,updated=excluded.updated,expires=excluded.expires", key, data, now, expires)
+	a.logExec("store tmdb cache", "INSERT INTO tmdb_cache(key,data,updated,expires) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,updated=excluded.updated,expires=excluded.expires", key, data, now, expires)
 }
 
 func (a *App) tmdbMarkFail(key string) {
@@ -256,9 +256,9 @@ func (a *App) tmdbGet(path string, params url.Values) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	if res.StatusCode != http.StatusOK {
-		io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
 		return nil, fmt.Errorf("tmdb http %d", res.StatusCode)
 	}
 	b, e := io.ReadAll(io.LimitReader(res.Body, 4<<20))
@@ -911,7 +911,7 @@ func tmdbSearchSource(x Item) string {
 }
 
 func (a *App) tmdbMarkItemFail(item, media string, tid int64, seconds int64) {
-	a.db.Exec("INSERT INTO tmdb_items(item,media,tmdb_id,failed_until) VALUES(?,?,?,?) ON CONFLICT(item) DO UPDATE SET failed_until=excluded.failed_until", item, media, tid, time.Now().Unix()+seconds)
+	a.logExec("mark tmdb item failure", "INSERT INTO tmdb_items(item,media,tmdb_id,failed_until) VALUES(?,?,?,?) ON CONFLICT(item) DO UPDATE SET failed_until=excluded.failed_until", item, media, tid, time.Now().Unix()+seconds)
 }
 
 func (a *App) tmdbResolve(x Item) (string, int64, error) {
@@ -1123,13 +1123,13 @@ func (a *App) tmdbApply(x Item) {
 		return
 	}
 	if e = a.saveItemSidecar(tx, x, n); e != nil {
-		tx.Rollback()
+		rollbackTx(tx)
 		return
 	}
 	if e = tx.Commit(); e != nil {
 		return
 	}
-	a.db.Exec("UPDATE tmdb_items SET applied=? WHERE item=?", updated, x.ID)
+	a.logExec("mark tmdb item applied", "UPDATE tmdb_items SET applied=? WHERE item=?", updated, x.ID)
 }
 
 // ---- lazy fetch orchestration ----
@@ -1261,7 +1261,7 @@ func (a *App) tmdbEnsureList(ctx context.Context, items []Item) {
 				known[id] = r
 			}
 		}
-		rows.Close()
+		closeQuietly(rows)
 	}
 	need := make([]Item, 0, len(items))
 	for _, x := range items {
@@ -1290,7 +1290,9 @@ func (a *App) tmdbEnsureList(ctx context.Context, items []Item) {
 	done := make(chan struct{}, len(need))
 	for _, x := range need {
 		go func(x Item) {
-			a.tmdbDo("item:"+x.ID, func() error { return a.tmdbFetchItemLocked(x) })
+			if err := a.tmdbDo("item:"+x.ID, func() error { return a.tmdbFetchItemLocked(x) }); err != nil && !errors.Is(err, errTMDBBackoff) {
+				logErr("fetch tmdb item", err)
+			}
 			done <- struct{}{}
 		}(x)
 	}
@@ -1326,7 +1328,7 @@ func (a *App) tmdbListImages(items []Item) map[string]tmdbListImage {
 	if e != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	out := make(map[string]tmdbListImage, len(items))
 	for rows.Next() {
 		var id string
@@ -1403,7 +1405,7 @@ func (a *App) tmdbImageBytes(ctx context.Context, src string) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") {
 		return nil, errors.New("tmdb image unavailable")
 	}
@@ -1418,14 +1420,14 @@ func (a *App) tmdbImageBytes(ctx context.Context, src string) ([]byte, error) {
 					if os.Rename(tmp.Name(), fp) == nil {
 						a.tmdbNoteCacheWrite(int64(len(b)))
 					} else {
-						os.Remove(tmp.Name())
+						_ = os.Remove(tmp.Name())
 					}
 				} else {
-					os.Remove(tmp.Name())
+					_ = os.Remove(tmp.Name())
 				}
 			} else {
-				tmp.Close()
-				os.Remove(tmp.Name())
+				_ = tmp.Close()
+				_ = os.Remove(tmp.Name())
 			}
 		}
 	}
@@ -1466,7 +1468,7 @@ func (a *App) tmdbPruneImages() {
 			continue
 		}
 		if info.ModTime().Before(cutoff) {
-			os.Remove(filepath.Join(dir, en.Name()))
+			logErr("remove expired tmdb image", os.Remove(filepath.Join(dir, en.Name())))
 			continue
 		}
 		files = append(files, fileInfo{en.Name(), info.Size(), info.ModTime()})
@@ -1497,9 +1499,9 @@ func (a *App) tmdbCleanup() {
 		return
 	}
 	now := time.Now().Unix()
-	a.db.Exec("DELETE FROM tmdb_cache WHERE expires<?", now)
-	a.db.Exec("DELETE FROM tmdb_cache WHERE key IN (SELECT key FROM tmdb_cache ORDER BY updated DESC OFFSET 20000)")
-	a.db.Exec("DELETE FROM tmdb_items WHERE tmdb_id=0 AND failed_until>0 AND failed_until<?", now-7*86400)
+	a.logExec("prune tmdb cache", "DELETE FROM tmdb_cache WHERE expires<?", now)
+	a.logExec("trim tmdb cache rows", "DELETE FROM tmdb_cache WHERE key IN (SELECT key FROM tmdb_cache ORDER BY updated DESC OFFSET 20000)")
+	a.logExec("prune tmdb failures", "DELETE FROM tmdb_items WHERE tmdb_id=0 AND failed_until>0 AND failed_until<?", now-7*86400)
 	a.tmdbPruneImages()
 }
 
@@ -1507,8 +1509,8 @@ func (a *App) tmdbAdmin(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		var rows, items int
-		a.db.QueryRow("SELECT count(*) FROM tmdb_cache").Scan(&rows)
-		a.db.QueryRow("SELECT count(*) FROM tmdb_items WHERE tmdb_id>0").Scan(&items)
+		logErr("count tmdb cache", a.db.QueryRow("SELECT count(*) FROM tmdb_cache").Scan(&rows))
+		logErr("count tmdb items", a.db.QueryRow("SELECT count(*) FROM tmdb_items WHERE tmdb_id>0").Scan(&items))
 		var files, bytes int64
 		if entries, e := os.ReadDir(a.tmdbImageDir()); e == nil {
 			for _, en := range entries {
@@ -1528,9 +1530,9 @@ func (a *App) tmdbAdmin(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodDelete:
 		if strings.EqualFold(q(r, "Mode"), "all") {
-			a.db.Exec("DELETE FROM tmdb_cache")
-			a.db.Exec("DELETE FROM tmdb_items")
-			os.RemoveAll(a.tmdbImageDir())
+			a.logExec("clear tmdb cache", "DELETE FROM tmdb_cache")
+			a.logExec("clear tmdb items", "DELETE FROM tmdb_items")
+			logErr("remove tmdb image cache", os.RemoveAll(a.tmdbImageDir()))
 			a.tmdb.cacheMu.Lock()
 			a.tmdb.cacheBytes = 0
 			a.tmdb.cacheMu.Unlock()

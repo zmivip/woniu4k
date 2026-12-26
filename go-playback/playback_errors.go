@@ -63,6 +63,6 @@ func logPlaybackError(userID, user, provider, source, itemID, fileID string, sta
 	if err != nil {
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	_, _ = file.Write(append(data, '\n'))
 }

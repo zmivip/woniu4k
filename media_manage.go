@@ -36,7 +36,7 @@ func (a *App) manageMediaItem(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "保存失败")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		_, e = tx.Exec("INSERT INTO media_display_names(item,name) VALUES(?,?) ON CONFLICT(item) DO UPDATE SET name=excluded.name", x.ID, b.Name)
 		if e == nil {
 			_, e = tx.Exec("UPDATE items SET name=? WHERE id=?", b.Name, x.ID)
@@ -60,14 +60,14 @@ func (a *App) manageMediaItem(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		v, err := readItem(rows)
 		if err != nil {
-			rows.Close()
+			closeQuietly(rows)
 			fail(w, 500, err.Error())
 			return
 		}
 		items = append(items, v)
 	}
 	e = rows.Err()
-	rows.Close()
+	closeQuietly(rows)
 	if e != nil {
 		fail(w, 500, e.Error())
 		return
@@ -127,13 +127,16 @@ func (a *App) manageMediaItem(w http.ResponseWriter, r *http.Request) {
 			}
 			for rs.Next() {
 				var id, path string
-				rs.Scan(&id, &path)
+				if err := rs.Scan(&id, &path); err != nil {
+					logErr("scan media path", err)
+					continue
+				}
 				if !selected[id] {
 					count++
 				}
 			}
 			err = rs.Err()
-			rs.Close()
+			closeQuietly(rs)
 			if err != nil || count > 0 {
 				fail(w, 400, "目录包含其他媒体，请取消连同目录删除")
 				return
@@ -156,7 +159,7 @@ func (a *App) manageMediaItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, e.Error())
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	for i := len(items) - 1; i >= 0; i-- {
 		if _, e = tx.Exec("DELETE FROM items WHERE id=?", items[i].ID); e != nil {
 			fail(w, 500, e.Error())

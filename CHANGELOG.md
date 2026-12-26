@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2026-12-26 — 收敛忽略错误处理（errcheck 清零）
+
+- 按 `errcheck` 清单（主服务 183 处、`go-playback` 40 处）全面收敛被忽略的 error：写操作与数据库写入失败记录日志，只读资源关闭、事务回滚、HTTP 响应写入改为显式忽略或统一辅助函数。
+- 主服务新增 `errs.go`：`closeQuietly(io.Closer)`、`rollbackTx(*Transaction)`、`(a *App) logExec(op, sql, args...)`、`(a *App) settingValue(key)`；`go-playback` 新增 `go-playback/errs.go`（`closeQuietly`、`logErr`）。
+- 设置项读取统一走 `settingValue`（`sql.ErrNoRows` 不记日志）；事务 defer 回滚统一走 `rollbackTx`（`sql.ErrTxDone` 视为正常）；批量清理类写入统一走 `logExec`。
+- `go-playback` 的 `playback/bin/playback` 用 Go 1.27.0 重编（sha256 `dc12b62735c136e3908619e2bbd5ba976787c162da7dabccbf0a39d3baf8e3eb`）。
+- 启动期 `log.Fatal`（`must`、管理员密码校验、授权配置、监听失败等）保留为 fail-fast。
+
 ## 2026-12-26 — SQL 参数化、载体白名单配置化与错误处理收敛
 
 - SQL 构造加固：新增 `placeholders(n)` 统一生成 `IN (...)` 占位符；`/Items?SortBy=Resume` 分页排序中的用户 ID 改为绑定参数（原为字符串拼接）；演员筛选列名改为常量映射；`versionGrouping()` 注明为闭集表达式并补充测试。

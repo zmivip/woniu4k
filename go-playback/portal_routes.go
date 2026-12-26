@@ -45,16 +45,16 @@ func portalRoutes(db *sql.DB, key []byte, next http.Handler) http.Handler {
 			http.Error(w, "database unavailable", 503)
 			return
 		}
-		defer rows.Close()
-		fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>会员管理</title><h1>会员管理</h1><table><tr><th>ID</th><th>会员</th><th>状态</th><th>角色</th></tr>")
+		defer closeQuietly(rows)
+		_, _ = fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>会员管理</title><h1>会员管理</h1><table><tr><th>ID</th><th>会员</th><th>状态</th><th>角色</th></tr>")
 		for rows.Next() {
 			var uid int64
 			var name, st, rl string
 			if rows.Scan(&uid, &name, &st, &rl) != nil {
 				return
 			}
-			fmt.Fprintf(w, "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>", uid, html.EscapeString(name), html.EscapeString(st), html.EscapeString(rl))
+			_, _ = fmt.Fprintf(w, "<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>", uid, html.EscapeString(name), html.EscapeString(st), html.EscapeString(rl))
 		}
-		fmt.Fprint(w, "</table>")
+		_, _ = fmt.Fprint(w, "</table>")
 	})
 }

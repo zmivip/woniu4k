@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -75,8 +77,8 @@ func (a *App) emitWebhook(event string, data M) {
 					outboundWebhooks.logThrottled("outbound webhook failed: %v", err)
 					continue
 				}
-				io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-				resp.Body.Close()
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				closeQuietly(resp.Body)
 				if resp.StatusCode >= 300 {
 					outboundWebhooks.logThrottled("outbound webhook rejected: HTTP %d", resp.StatusCode)
 				}
@@ -176,7 +178,9 @@ func (a *App) emitPlaybackStop(r *http.Request, u User, x Item) {
 		}
 	}
 	var pos int64
-	a.db.QueryRow("SELECT position FROM userdata WHERE user_id=? AND item=?", u.ID, x.ID).Scan(&pos)
+	if err := a.db.QueryRow("SELECT position FROM userdata WHERE user_id=? AND item=?", u.ID, x.ID).Scan(&pos); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logErr("load playback position for webhook", err)
+	}
 	item := a.nowPlayingItem(x)
 	session["NowPlayingItem"] = item
 	session["PlayState"] = M{"PositionTicks": pos, "CanSeek": true, "IsPaused": false}
@@ -195,7 +199,9 @@ func (a *App) emitPlaybackStopFor(uid, device, itemID, ip string) {
 		return
 	}
 	var uname string
-	a.db.QueryRow("SELECT name FROM users WHERE id=?", uid).Scan(&uname)
+	if err := a.db.QueryRow("SELECT name FROM users WHERE id=?", uid).Scan(&uname); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logErr("load user name for webhook", err)
+	}
 	if uname == "" {
 		uname = "已删除用户"
 	}
@@ -217,7 +223,9 @@ func (a *App) emitPlaybackStopFor(uid, device, itemID, ip string) {
 		}
 	}
 	var pos int64
-	a.db.QueryRow("SELECT position FROM userdata WHERE user_id=? AND item=?", uid, itemID).Scan(&pos)
+	if err := a.db.QueryRow("SELECT position FROM userdata WHERE user_id=? AND item=?", uid, itemID).Scan(&pos); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logErr("load playback position for webhook", err)
+	}
 	item := a.nowPlayingItem(x)
 	session := M{
 		"Id":             sessionID(uid, device),

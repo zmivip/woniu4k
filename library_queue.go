@@ -22,8 +22,7 @@ func (a *App) jobLimit(update bool) int {
 	if update {
 		key = "update_concurrency"
 	}
-	var v string
-	a.db.QueryRow("SELECT v FROM settings WHERE k=?", key).Scan(&v)
+	v := a.settingValue(key)
 	n, e := strconv.Atoi(v)
 	if e != nil || n < 1 || n > 64 {
 		return 2
@@ -31,20 +30,16 @@ func (a *App) jobLimit(update bool) int {
 	return n
 }
 func (a *App) displayName() string {
-	var v string
-	a.db.QueryRow("SELECT v FROM settings WHERE k='server_name'").Scan(&v)
-	if v == "" {
-		return "woniu4k"
+	if v := a.settingValue("server_name"); v != "" {
+		return v
 	}
-	return v
+	return "woniu4k"
 }
 func (a *App) maskedKey(key string) string {
-	var v string
-	a.db.QueryRow("SELECT v FROM settings WHERE k=?", "key-mask:"+key).Scan(&v)
-	if v == "" {
-		return "••••••••••••（历史密钥）"
+	if v := a.settingValue("key-mask:" + key); v != "" {
+		return v
 	}
-	return v
+	return "••••••••••••（历史密钥）"
 }
 
 // Called with the queue lock held. Pending jobs live only in process memory.

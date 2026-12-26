@@ -375,7 +375,7 @@ func gyAtomic(path string, v interface{}) error {
 	if e != nil {
 		return e
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	if e = f.Chmod(0600); e == nil {
 		_, e = f.Write(b)
 	}
@@ -393,8 +393,9 @@ func gyAtomic(path string, v interface{}) error {
 }
 func (g *gyBackend) loadTasks() []gyTask {
 	var tasks []gyTask
-	b, _ := os.ReadFile(filepath.Join(g.dir, "cleanup.json"))
-	json.Unmarshal(b, &tasks)
+	if b, err := os.ReadFile(filepath.Join(g.dir, "cleanup.json")); err == nil {
+		logErr("decode gy cleanup tasks", json.Unmarshal(b, &tasks))
+	}
 	return tasks
 }
 func (g *gyBackend) saveTasks(tasks []gyTask) error {
@@ -458,7 +459,7 @@ func (g *gyBackend) cleanup(now time.Time) {
 		remaining = append(remaining, t)
 	}
 	remaining = append(remaining, retries...)
-	g.saveTasks(remaining)
+	logErr("save gy cleanup tasks", g.saveTasks(remaining))
 }
 
 type gyOwnedFile struct {
@@ -549,7 +550,7 @@ func (g *gyBackend) request(ctx context.Context, endpoint string, headers map[st
 	if e != nil {
 		return nil, 0, e
 	}
-	defer resp.Body.Close()
+	defer closeQuietly(resp.Body)
 	if resp.StatusCode != 200 {
 		return nil, resp.StatusCode, fmt.Errorf("cloud HTTP %d", resp.StatusCode)
 	}
@@ -604,11 +605,11 @@ func (g *gyBackend) refresh(ctx context.Context, u string, c *gyCredential) erro
 	if e != nil {
 		return e
 	}
-	defer lock.Close()
+	defer closeQuietly(lock)
 	if e = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); e != nil {
 		return e
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 	fresh, e := g.credential(u)
 	if e != nil || fresh.Generation != c.Generation {
 		return errors.New("binding changed")

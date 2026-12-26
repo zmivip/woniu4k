@@ -212,13 +212,13 @@ func (a *App) pageItems(r *http.Request, u User, where string, args []any, order
 	for rows.Next() {
 		x, e := readItem(rows)
 		if e != nil {
-			rows.Close()
+			closeQuietly(rows)
 			return nil, p, "", false, e
 		}
 		loaded = append(loaded, x)
 	}
 	e = rows.Err()
-	rows.Close()
+	closeQuietly(rows)
 	if e != nil {
 		return nil, p, "", false, e
 	}
@@ -320,7 +320,7 @@ func (a *App) listDTOs(items []Item, r *http.Request, u User) []M {
 	if !u.API && len(items) > 0 && !strings.EqualFold(q(r, "EnableUserData"), "false") {
 		rows, e := a.db.Query("SELECT item,position,played FROM userdata WHERE user_id=? AND item IN ("+placeholders(len(items))+")", args...)
 		if e == nil {
-			defer rows.Close()
+			defer closeQuietly(rows)
 			for rows.Next() {
 				var item string
 				var pos int64

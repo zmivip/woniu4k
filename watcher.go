@@ -13,8 +13,7 @@ import (
 )
 
 func (a *App) watchDelay() int {
-	var s string
-	a.db.QueryRow("SELECT v FROM settings WHERE k='watch_delay_seconds'").Scan(&s)
+	s := a.settingValue("watch_delay_seconds")
 	n, e := strconv.Atoi(s)
 	if e != nil || n < 10 || n > 86400 {
 		return 30
@@ -30,7 +29,7 @@ func (a *App) watchMediaContext(ctx context.Context) {
 		log.Printf("media watcher: %v", e)
 		return
 	}
-	defer w.Close()
+	defer closeQuietly(w)
 	roots := map[string]string{}
 	watched := map[string]bool{}
 	pending := map[string]time.Time{}
@@ -85,7 +84,7 @@ func (a *App) watchMediaContext(ctx context.Context) {
 				}
 			}
 			if !keep {
-				w.Remove(p)
+				_ = w.Remove(p)
 				delete(watched, p)
 			}
 		}
@@ -135,7 +134,7 @@ func (a *App) watchMediaContext(ctx context.Context) {
 			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
 				for p := range watched {
 					if p == ev.Name || strings.HasPrefix(p, ev.Name+"/") {
-						w.Remove(p)
+						_ = w.Remove(p)
 						delete(watched, p)
 					}
 				}

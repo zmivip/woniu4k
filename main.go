@@ -158,17 +158,17 @@ func (a *App) init() {
 			must(e)
 		}
 	}
-	a.db.Exec("INSERT INTO settings VALUES('server_id',?) ON CONFLICT DO NOTHING", id())
+	a.logExec("initialize server id", "INSERT INTO settings VALUES('server_id',?) ON CONFLICT DO NOTHING", id())
 	must(a.db.QueryRow("SELECT v FROM settings WHERE k='server_id'").Scan(&a.serverID))
 }
 func respond(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 func fail(w http.ResponseWriter, status int, s string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(M{"error": s, "Message": s})
+	_ = json.NewEncoder(w).Encode(M{"error": s, "Message": s})
 }
 func body(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -401,7 +401,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "登录写入失败")
 		return
 	}
-	a.db.Exec("INSERT INTO user_logins VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_login=excluded.last_login", u.ID, time.Now().Unix())
+	a.logExec("update last login", "INSERT INTO user_logins VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_login=excluded.last_login", u.ID, time.Now().Unix())
 	a.loginSuccess(r, u, d)
 	respond(w, M{"User": a.userDTO(u), "AccessToken": t, "ServerId": a.serverID, "SessionInfo": a.loginSession(r, u, d)})
 }
@@ -465,7 +465,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if l == "/system/ping" {
 		w.Header().Set("Content-Type", "text/plain")
-		w.Write([]byte("Emby Server"))
+		_, _ = w.Write([]byte("Emby Server"))
 		return
 	}
 	if l == "/system/info/public" {
@@ -496,7 +496,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				}
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				if r.Method == "GET" {
-					w.Write(b)
+					_, _ = w.Write(b)
 				}
 				return
 			}
@@ -615,9 +615,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			var n int
 			if restricted {
 				where, args := memberScopeLibraries("kind=?", []any{v}, allowed)
-				a.db.QueryRow("SELECT count(*) FROM items WHERE "+where, args...).Scan(&n)
+				logErr("count items", a.db.QueryRow("SELECT count(*) FROM items WHERE "+where, args...).Scan(&n))
 			} else {
-				a.db.QueryRow("SELECT count(*) FROM items WHERE kind=?", v).Scan(&n)
+				logErr("count items", a.db.QueryRow("SELECT count(*) FROM items WHERE kind=?", v).Scan(&n))
 			}
 			m[k] = n
 		}
@@ -660,7 +660,9 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			b.ItemId = b.MediaSourceId
 		}
 		if b.ItemId == "" {
-			a.db.QueryRow("SELECT item FROM plays WHERE user_id=? AND device=?", u.ID, u.Device).Scan(&b.ItemId)
+			if err := a.db.QueryRow("SELECT item FROM plays WHERE user_id=? AND device=?", u.ID, u.Device).Scan(&b.ItemId); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				logErr("load playing item", err)
+			}
 		}
 		stopped := l == "/sessions/playing/stopped"
 		var x Item
@@ -682,7 +684,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if stopped {
-			a.db.Exec("DELETE FROM plays WHERE user_id=? AND device=?", u.ID, u.Device)
+			a.logExec("delete plays on playback stop", "DELETE FROM plays WHERE user_id=? AND device=?", u.ID, u.Device)
 		} else if e := a.reserve(u, b.ItemId); e != nil {
 			fail(w, 403, e.Error())
 			return
@@ -807,13 +809,15 @@ func (a *App) users() []M {
 	if e != nil {
 		return out
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	for rows.Next() {
 		var u User
 		if rows.Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max) == nil {
 			dto := a.userDTO(u)
 			var last int64
-			a.db.QueryRow("SELECT last_login FROM user_logins WHERE user_id=?", u.ID).Scan(&last)
+			if err := a.db.QueryRow("SELECT last_login FROM user_logins WHERE user_id=?", u.ID).Scan(&last); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				logErr("load last login", err)
+			}
 			// Emby clients (and EmbyHub) parse LastLoginDate as an ISO-8601
 			// timestamp; omit it for users that have never logged in.
 			if last > 0 {
@@ -865,7 +869,7 @@ func (a *App) password(w http.ResponseWriter, r *http.Request, u User, uid strin
 		fail(w, 500, "数据库繁忙")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	res, e := tx.Exec("UPDATE users SET hash=? WHERE id=?", string(h), uid)
 	if e == nil {
 		if rows, _ := res.RowsAffected(); rows == 0 {
@@ -1036,7 +1040,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 					return
 				}
 				if !*b.AllowPlayback {
-					a.db.Exec("DELETE FROM plays WHERE user_id=?", b.ID)
+					a.logExec("clear plays after playback disabled", "DELETE FROM plays WHERE user_id=?", b.ID)
 				}
 			}
 			if b.Disabled != nil {
@@ -1045,8 +1049,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 					return
 				}
 				if *b.Disabled {
-					a.db.Exec("DELETE FROM tokens WHERE user_id=?", b.ID)
-					a.db.Exec("DELETE FROM plays WHERE user_id=?", b.ID)
+					a.logExec("revoke tokens for disabled user", "DELETE FROM tokens WHERE user_id=?", b.ID)
+					a.logExec("clear plays for disabled user", "DELETE FROM plays WHERE user_id=?", b.ID)
 				}
 			}
 			respond(w, M{"ok": true})
@@ -1072,7 +1076,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			fail(w, 500, "保存失败")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		_, e = tx.Exec("INSERT INTO users VALUES(?,?,?,?,?,?)", uid, b.Name, string(h), b.Admin, false, b.MaxDevices)
 		if e == nil && b.AllowPlayback != nil {
 			_, e = tx.Exec("INSERT INTO user_playback(user_id,allowed) VALUES(?,?)", uid, *b.AllowPlayback)
@@ -1096,12 +1100,15 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 				fail(w, 500, "读取失败")
 				return
 			}
-			defer rows.Close()
+			defer closeQuietly(rows)
 			out := []M{}
 			for rows.Next() {
 				var i, n string
 				var t int64
-				rows.Scan(&i, &n, &t)
+				if err := rows.Scan(&i, &n, &t); err != nil {
+					logErr("scan api key", err)
+					continue
+				}
 				out = append(out, M{"Id": i, "Name": n, "Created": t, "MaskedKey": a.maskedKey(i)})
 			}
 			respond(w, out)
@@ -1135,7 +1142,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 			fail(w, 500, "写入失败")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		_, e = tx.Exec("INSERT INTO api_keys VALUES(?,?,?,?)", keyID, b.Name, digest(t), time.Now().Unix())
 		if e == nil {
 			_, e = tx.Exec("INSERT INTO settings(k,v) VALUES(?,?)", "key-mask:"+keyID, t[:6]+"••••••••••••"+t[len(t)-4:])
@@ -1167,7 +1174,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request, u User, p string) {
 		a.adminOps(w, r, p)
 	case "/admin/status":
 		var n int
-		a.db.QueryRow("SELECT count(*) FROM items").Scan(&n)
+		logErr("count items", a.db.QueryRow("SELECT count(*) FROM items").Scan(&n))
 		respond(w, M{"Items": n, "Database": "SQLite WAL / synchronous FULL", "Transcoding": false, "Playback": "302 redirect only", "PlaybackRewrite": a.playbackStatus(r.Context()), "DeviceLeaseSeconds": 180})
 	case "/admin/tmdb":
 		a.tmdbAdmin(w, r)
@@ -1181,15 +1188,18 @@ func (a *App) libraries() []M {
 	if e != nil {
 		return out
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	for rows.Next() {
 		var i, n, p, k, s, er string
 		var t, c int64
 		var d float64
-		rows.Scan(&i, &n, &p, &k, &s, &t, &er, &c, &d)
+		if err := rows.Scan(&i, &n, &p, &k, &s, &t, &er, &c, &d); err != nil {
+			logErr("scan library", err)
+			continue
+		}
 		out = append(out, M{"Id": i, "ItemId": i, "Guid": i, "Name": n, "Path": p, "Locations": []string{p}, "CollectionType": k, "Status": s, "Scanned": t, "Error": er, "Count": c, "Duration": d})
 	}
-	rows.Close()
+	closeQuietly(rows)
 	for _, lib := range out {
 		lib["Locations"] = a.libraryPaths(lib["Id"].(string), lib["Path"].(string))
 	}
@@ -1278,7 +1288,9 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 	if !u.API {
 		var pos int64
 		var played bool
-		a.db.QueryRow("SELECT position,played FROM userdata WHERE user_id=? AND item=?", u.ID, i).Scan(&pos, &played)
+		if err := a.db.QueryRow("SELECT position,played FROM userdata WHERE user_id=? AND item=?", u.ID, i).Scan(&pos, &played); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			logErr("load userdata", err)
+		}
 		m["UserData"] = M{"PlaybackPositionTicks": pos, "Played": played, "IsFavorite": false}
 	}
 	respond(w, m)
@@ -1313,7 +1325,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 	}
 	if parent != "" {
 		var n int
-		a.db.QueryRow("SELECT count(*) FROM libraries WHERE id=?", parent).Scan(&n)
+		logErr("count libraries", a.db.QueryRow("SELECT count(*) FROM libraries WHERE id=?", parent).Scan(&n))
 		if n > 0 {
 			where += " AND lib=?"
 			args = append(args, parent)
@@ -1456,7 +1468,7 @@ func (a *App) reserve(u User, item string) error {
 	if e != nil {
 		return e
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	now := time.Now().Unix()
 	if _, e = tx.Exec("DELETE FROM plays WHERE updated<?", now-180); e != nil {
 		return e
@@ -1575,8 +1587,8 @@ func (a *App) backup() (string, error) {
 	cmd := exec.CommandContext(ctx, "pg_dump", "--format=custom", "--no-owner", "--no-acl")
 	cmd.Env, e = postgresBackupEnv(os.Getenv("DATABASE_URL"))
 	if e != nil {
-		f.Close()
-		os.Remove(p + ".partial")
+		_ = f.Close()
+		_ = os.Remove(p + ".partial")
 		return "", e
 	}
 	cmd.Stdout = f
@@ -1586,16 +1598,17 @@ func (a *App) backup() (string, error) {
 		e = closeErr
 	}
 	if e != nil {
-		os.Remove(p + ".partial")
+		_ = os.Remove(p + ".partial")
 		return "", e
 	}
 	if e = os.Rename(p+".partial", p); e != nil {
+		_ = os.Remove(p + ".partial")
 		return "", e
 	}
 	files, _ := filepath.Glob("/app/backups/emby-*.dump")
 	if len(files) > 14 {
 		for _, old := range files[:len(files)-14] {
-			os.Remove(old)
+			logErr("remove old backup", os.Remove(old))
 		}
 	}
 	return p, nil
@@ -1606,7 +1619,7 @@ func main() {
 	a := &App{db: db, attempts: map[string][]time.Time{}}
 	a.init()
 	if os.Getenv("SCHEMA_ONLY") == "1" {
-		db.Close()
+		closeQuietly(db)
 		return
 	}
 	licenseClient, licenseErr := licensesdk.NewFromEnv()
@@ -1681,8 +1694,8 @@ func main() {
 	<-c
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
-	srv.Shutdown(ctx)
+	logErr("shutdown http server", srv.Shutdown(ctx))
 	a.scan.Lock()
 	defer a.scan.Unlock()
-	db.Close()
+	closeQuietly(db)
 }

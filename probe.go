@@ -221,7 +221,10 @@ func (a *App) cachedMedia(x Item) M {
 	var s string
 	m := M{}
 	if a.db.QueryRow("SELECT data FROM media_probe WHERE item=? AND source=?", x.ID, digest(x.URL)).Scan(&s) == nil {
-		json.Unmarshal([]byte(s), &m)
+		if err := json.Unmarshal([]byte(s), &m); err != nil {
+			logErr("decode cached media probe", err)
+			return M{}
+		}
 		return m
 	}
 	if a.db.QueryRow("SELECT data FROM media_probe WHERE source=? ORDER BY item LIMIT 1", digest(x.URL)).Scan(&s) == nil {
@@ -251,7 +254,7 @@ func remoteMediaSize(ctx context.Context, address, ua string) int64 {
 	if e != nil {
 		return 0
 	}
-	defer res.Body.Close()
+	defer closeQuietly(res.Body)
 	if res.StatusCode == http.StatusPartialContent {
 		parts := strings.Split(res.Header.Get("Content-Range"), "/")
 		if len(parts) == 2 {

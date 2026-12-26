@@ -74,7 +74,7 @@ func (a *App) restoreMediaInfo(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		x, e := readItem(rows)
 		if e != nil {
-			rows.Close()
+			closeQuietly(rows)
 			fail(w, 500, "读取媒体索引失败")
 			return
 		}
@@ -84,7 +84,7 @@ func (a *App) restoreMediaInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	e = rows.Err()
-	rows.Close()
+	closeQuietly(rows)
 	if e != nil {
 		fail(w, 500, "读取媒体索引失败")
 		return

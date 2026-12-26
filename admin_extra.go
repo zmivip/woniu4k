@@ -64,7 +64,7 @@ func (a *App) extraAdmin(w http.ResponseWriter, r *http.Request, p string) {
 			fail(w, 400, "无法读取目录")
 			return
 		}
-		defer f.Close()
+		defer closeQuietly(f)
 		dirs := []M{}
 		after := q(r, "After")
 		next := ""
@@ -122,7 +122,7 @@ func (a *App) extraAdmin(w http.ResponseWriter, r *http.Request, p string) {
 			fail(w, 500, "数据库繁忙")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		var count int
 		if tx.QueryRow("SELECT count(*) FROM libraries").Scan(&count) != nil || count != len(b.IDs) {
 			fail(w, 409, "媒体库已变化，请刷新")

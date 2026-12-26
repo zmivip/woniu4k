@@ -38,7 +38,7 @@ func resolveFrontIdentity(client *http.Client, upstream string, r *http.Request)
 	if err != nil {
 		return user, err
 	}
-	defer resp.Body.Close()
+	defer closeQuietly(resp.Body)
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&user) != nil || user.Policy.IsDisabled || !streamUserID.MatchString(user.Id) {
 		return user, fmt.Errorf("member identity required")
 	}
@@ -104,7 +104,7 @@ func gyDirectRequestObserved(r *http.Request, observation *playbackObservation) 
 		if observation != nil {
 			observation.BodyState = "empty"
 		}
-		r.Body.Close()
+		closeQuietly(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		if len(bytes.TrimSpace(body)) > 0 {
 			var values map[string]json.RawMessage
@@ -191,11 +191,13 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 		}
 		dir := os.Getenv("GY_DIR")
 		var gyVerified, p115Verified map[string]gyVerifiedMedia
-		data, _ := os.ReadFile(filepath.Join(dir, "media-verified.json"))
-		json.Unmarshal(data, &gyVerified)
+		if data, err := os.ReadFile(filepath.Join(dir, "media-verified.json")); err == nil {
+			logErr("decode gy media-verified", json.Unmarshal(data, &gyVerified))
+		}
 		episodes := make(map[string]gyEntry)
-		data, _ = os.ReadFile(filepath.Join(dir, "episodes.json"))
-		json.Unmarshal(data, &episodes)
+		if data, err := os.ReadFile(filepath.Join(dir, "episodes.json")); err == nil {
+			logErr("decode gy episodes", json.Unmarshal(data, &episodes))
+		}
 		if episodes == nil {
 			episodes = make(map[string]gyEntry)
 		}
@@ -204,8 +206,9 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 			if file == "" {
 				file = "state/p115-media-verified.json"
 			}
-			data, _ = os.ReadFile(file)
-			json.Unmarshal(data, &p115Verified)
+			if data, err := os.ReadFile(file); err == nil {
+				logErr("decode p115 media-verified", json.Unmarshal(data, &p115Verified))
+			}
 		}
 		if len(gyVerified) == 0 && len(p115Verified) == 0 {
 			observation.Reason = "verification_unavailable"
@@ -237,7 +240,7 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 			http.Error(w, "metadata unavailable", 502)
 			return
 		}
-		defer resp.Body.Close()
+		defer closeQuietly(resp.Body)
 		if resp.StatusCode == 401 || resp.StatusCode == 403 {
 			observation.Reason = "visibility_denied"
 			observation.Outcome = "error"
@@ -277,7 +280,9 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 		var source map[string]json.RawMessage
 		for _, s := range item.MediaSources {
 			var id string
-			json.Unmarshal(s["Id"], &id)
+			if err := json.Unmarshal(s["Id"], &id); err != nil {
+				continue
+			}
 			if selected == "" || selected == id {
 				if source != nil {
 					observation.Reason = "source_ambiguous"
@@ -293,7 +298,7 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 			return
 		}
 		var path string
-		json.Unmarshal(source["Path"], &path)
+		logErr("decode media source path", json.Unmarshal(source["Path"], &path))
 		is115 := key != nil && isVerified115URL(path, public)
 		verified := gyVerified
 		if is115 {
@@ -398,7 +403,7 @@ func verifiedFastPlayback(next http.Handler, client *http.Client, upstream, publ
 		observation.response(source)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]interface{}{"MediaSources": []map[string]json.RawMessage{source}, "PlaySessionId": hex.EncodeToString(session[:])})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"MediaSources": []map[string]json.RawMessage{source}, "PlaySessionId": hex.EncodeToString(session[:])})
 	})
 }
 

@@ -404,7 +404,7 @@ func (p *playbackFront) resolveStream(r *http.Request, signed string) (string, i
 	if err != nil {
 		return "", http.StatusBadGateway
 	}
-	defer resp.Body.Close()
+	defer closeQuietly(resp.Body)
 	if resp.StatusCode != http.StatusFound {
 		switch resp.StatusCode {
 		case 400, 401, 403, 404, 409, 429, 503:
@@ -477,7 +477,7 @@ func (a *App) proxyPlaybackAdapter(w http.ResponseWriter, r *http.Request) bool 
 		fail(w, http.StatusBadGateway, "播放适配器不可用")
 		return true
 	}
-	defer resp.Body.Close()
+	defer closeQuietly(resp.Body)
 	w.Header().Set("Cache-Control", "no-store")
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != http.StatusNotModified {
 		location := strings.TrimSpace(resp.Header.Get("Location"))
@@ -497,7 +497,7 @@ func (a *App) proxyPlaybackAdapter(w http.ResponseWriter, r *http.Request) bool 
 	}
 	w.WriteHeader(resp.StatusCode)
 	if r.Method != http.MethodHead {
-		io.Copy(w, io.LimitReader(resp.Body, 1<<16))
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<16))
 	}
 	return true
 }
@@ -689,8 +689,8 @@ func (a *App) playbackStatus(ctx context.Context) M {
 			ch <- result{key, M{"Configured": true, "Healthy": false}}
 			return
 		}
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
-		resp.Body.Close()
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		closeQuietly(resp.Body)
 		ch <- result{key, M{"Configured": true, "Healthy": resp.StatusCode == http.StatusOK}}
 	}
 	go probe("P115", p.p115Local)
@@ -706,14 +706,14 @@ func (p *playbackFront) memberAuthHandler(a *App) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	mux.HandleFunc("/internal/member/authorize", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		deny := func(status int) {
 			w.WriteHeader(status)
-			w.Write([]byte(`{"allowed":false}`))
+			_, _ = w.Write([]byte(`{"allowed":false}`))
 		}
 		if r.Method != http.MethodGet {
 			deny(http.StatusMethodNotAllowed)
@@ -729,7 +729,7 @@ func (p *playbackFront) memberAuthHandler(a *App) http.Handler {
 			deny(http.StatusForbidden)
 			return
 		}
-		w.Write([]byte(`{"allowed":true}`))
+		_, _ = w.Write([]byte(`{"allowed":true}`))
 	})
 	return mux
 }

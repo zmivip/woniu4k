@@ -110,7 +110,7 @@ func (a *App) libraryFolders(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "索引事务失败")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	_, e = tx.Exec("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", "library-paths:"+b.ID, string(raw))
 	if e == nil && (r.Method == "DELETE" || r.Method == "PUT") {
 		removed := path

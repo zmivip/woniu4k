@@ -107,7 +107,7 @@ func legacyShareResolver(key []byte, dir, endpoint string) shareResolver {
 		if err != nil {
 			return "", errors.New("lookup unavailable")
 		}
-		defer resp.Body.Close()
+		defer closeQuietly(resp.Body)
 		if resp.StatusCode != 200 {
 			return "", errors.New("lookup rejected")
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -34,7 +35,7 @@ func localInfo(path string, x *Item) {
 		}
 		var n nfo
 		e = xml.NewDecoder(io.LimitReader(f, 2<<20)).Decode(&n)
-		f.Close()
+		closeQuietly(f)
 		if e == nil {
 			if n.Title != "" {
 				x.Name = n.Title
@@ -75,7 +76,9 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 		category = "update"
 	}
 	var queuedName string
-	a.db.QueryRow("SELECT name FROM libraries WHERE id=?", lib).Scan(&queuedName)
+	if err := a.db.QueryRow("SELECT name FROM libraries WHERE id=?", lib).Scan(&queuedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logErr("load library name", err)
+	}
 	job := a.newActivity(category, lib, queuedName)
 	release := a.acquireLibraryJob(lib, incremental || len(scopes) > 0)
 	defer release()
@@ -105,8 +108,12 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 			message = scanErr.Error()
 		}
 		var count int
-		a.db.QueryRow("SELECT count(*) FROM items WHERE lib=? AND kind IN ('Movie','Episode')", lib).Scan(&count)
-		a.db.Exec("UPDATE libraries SET status=?,error=?,count=?,duration=?,scanned=? WHERE id=?", status, message, count, time.Since(start).Seconds(), time.Now().Unix(), lib)
+		if err := a.db.QueryRow("SELECT count(*) FROM items WHERE lib=? AND kind IN ('Movie','Episode')", lib).Scan(&count); err != nil {
+			logErr("count scanned items", err)
+		}
+		if _, err := a.db.Exec("UPDATE libraries SET status=?,error=?,count=?,duration=?,scanned=? WHERE id=?", status, message, count, time.Since(start).Seconds(), time.Now().Unix(), lib); err != nil {
+			logErr("update library scan status", err)
+		}
 	}()
 	previous, e := a.previousSnapshot(lib)
 	if e != nil {
@@ -199,7 +206,7 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 	}
 	flush := func() error {
 		if stmt != nil {
-			stmt.Close()
+			_ = stmt.Close()
 		}
 		if tx == nil {
 			return nil
@@ -211,10 +218,10 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 	}
 	defer func() {
 		if stmt != nil {
-			stmt.Close()
+			_ = stmt.Close()
 		}
 		if tx != nil {
-			tx.Rollback()
+			rollbackTx(tx)
 		}
 	}()
 	save := func(x Item) error {
@@ -318,7 +325,7 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 			return e
 		}
 		b, e := io.ReadAll(io.LimitReader(f, 65537))
-		f.Close()
+		closeQuietly(f)
 		if e != nil {
 			return e
 		}
@@ -383,7 +390,7 @@ func boundedWalk(root string, fn fs.WalkDirFunc) error {
 		if e != nil {
 			return fn(path, d, e)
 		}
-		defer f.Close()
+		defer closeQuietly(f)
 		for {
 			entries, e := f.ReadDir(256)
 			for _, entry := range entries {

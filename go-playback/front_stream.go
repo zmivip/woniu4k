@@ -88,7 +88,7 @@ func localStreamResolver(public, p115, gy string) streamResolver {
 		if err != nil {
 			return "", 502
 		}
-		defer resp.Body.Close()
+		defer closeQuietly(resp.Body)
 		if resp.StatusCode != 302 {
 			switch resp.StatusCode {
 			case 400, 401, 403, 404, 409, 429, 503:

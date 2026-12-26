@@ -67,7 +67,7 @@ func (a *App) baseMemberAllowedLibrarySet(u User) (map[string]bool, bool) {
 	if err != nil {
 		return allowed, true
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	for rows.Next() {
 		var id, name string
 		if rows.Scan(&id, &name) != nil {

@@ -38,7 +38,7 @@ func playbackBridgeFromEnv(provider string) (func(context.Context, string) bool,
 		if err != nil {
 			return false
 		}
-		defer res.Body.Close()
+		defer closeQuietly(res.Body)
 		var data struct {
 			Allowed bool `json:"allowed"`
 		}

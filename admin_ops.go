@@ -334,7 +334,7 @@ func (a *App) opsSystemStatus(r *http.Request) M {
 	dbLatency := float64(time.Since(dbStart).Microseconds()) / 1000
 	var dbSize int64
 	if dbErr == nil {
-		a.db.QueryRow("SELECT pg_database_size(current_database())").Scan(&dbSize)
+		logErr("admin db size", a.db.QueryRow("SELECT pg_database_size(current_database())").Scan(&dbSize))
 	}
 	dbStatus, dbError := "ok", ""
 	if dbErr != nil {
@@ -344,9 +344,9 @@ func (a *App) opsSystemStatus(r *http.Request) M {
 	}
 	var items, users, libs int
 	if dbErr == nil {
-		a.db.QueryRow("SELECT count(*) FROM items").Scan(&items)
-		a.db.QueryRow("SELECT count(*) FROM users").Scan(&users)
-		a.db.QueryRow("SELECT count(*) FROM libraries").Scan(&libs)
+		logErr("admin count items", a.db.QueryRow("SELECT count(*) FROM items").Scan(&items))
+		logErr("admin count users", a.db.QueryRow("SELECT count(*) FROM users").Scan(&users))
+		logErr("admin count libraries", a.db.QueryRow("SELECT count(*) FROM libraries").Scan(&libs))
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
@@ -400,7 +400,7 @@ func (a *App) opsPlaybackCenter() M {
 		LEFT JOIN userdata d ON d.user_id=p.user_id AND d.item=p.item
 		WHERE p.updated>? ORDER BY p.updated DESC LIMIT 50`, now-lease)
 	if e == nil {
-		defer rows.Close()
+		defer closeQuietly(rows)
 		for rows.Next() {
 			var uid, uname, dev, item, name, kind string
 			var updated, pos, played int64
@@ -439,7 +439,7 @@ func (a *App) opsPlaybackCenter() M {
 		LEFT JOIN userdata d ON d.user_id=r.user_id AND d.item=r.item
 		ORDER BY r.updated DESC LIMIT 24`)
 	if e == nil {
-		defer rows2.Close()
+		defer closeQuietly(rows2)
 		for rows2.Next() {
 			var uid, uname, item, name, kind string
 			var updated, pos, played int64
@@ -464,9 +464,9 @@ func (a *App) opsPlaybackCenter() M {
 		}
 	}
 	var resumeCount, watchedCount, inProgressCount int64
-	a.db.QueryRow("SELECT count(*) FROM resume_activity").Scan(&resumeCount)
-	a.db.QueryRow("SELECT count(*) FROM userdata WHERE played=1").Scan(&watchedCount)
-	a.db.QueryRow("SELECT count(*) FROM userdata WHERE position>0 AND played=0").Scan(&inProgressCount)
+	logErr("admin count resume", a.db.QueryRow("SELECT count(*) FROM resume_activity").Scan(&resumeCount))
+	logErr("admin count watched", a.db.QueryRow("SELECT count(*) FROM userdata WHERE played=1").Scan(&watchedCount))
+	logErr("admin count in-progress", a.db.QueryRow("SELECT count(*) FROM userdata WHERE position>0 AND played=0").Scan(&inProgressCount))
 	return M{
 		"LeaseSeconds": lease,
 		"Sessions":     sessions,
@@ -580,9 +580,7 @@ func (a *App) opsTaskCenter() M {
 }
 
 func (a *App) siteNotice() string {
-	var v string
-	a.db.QueryRow("SELECT v FROM settings WHERE k='site_notice'").Scan(&v)
-	return v
+	return a.settingValue("site_notice")
 }
 
 // validSiteName validates the display name shared by the site and enhancement
@@ -638,7 +636,7 @@ func (a *App) opsSiteSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "数据库繁忙")
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackTx(tx)
 		if b.ServerName != nil {
 			if _, e = tx.Exec("INSERT INTO settings(k,v) VALUES('server_name',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", *b.ServerName); e != nil {
 				fail(w, 500, "保存失败")

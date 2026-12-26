@@ -56,7 +56,7 @@ func (a *App) createLibrary(w http.ResponseWriter, name, kind, path string, path
 		fail(w, 500, "事务失败")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	_, e = tx.Exec("INSERT INTO libraries(id,name,path,kind) VALUES(?,?,?,?)", key, name, validated[0], kind)
 	raw, _ := json.Marshal(validated)
 	if e == nil {
@@ -86,7 +86,7 @@ func (a *App) getScanSchedule() scanSchedule {
 	c := scanSchedule{Frequency: "daily", Time: "03:00", Minutes: 60}
 	var raw string
 	if a.db.QueryRow("SELECT v FROM settings WHERE k='full_scan_schedule'").Scan(&raw) == nil {
-		json.Unmarshal([]byte(raw), &c)
+		logErr("decode full scan schedule", json.Unmarshal([]byte(raw), &c))
 	}
 	return c
 }
@@ -189,7 +189,7 @@ func (a *App) playbackProgress(u User, item string, position, duration int64) {
 		var raw string
 		if a.db.QueryRow("SELECT data FROM media_probe WHERE item=?", item).Scan(&raw) == nil {
 			var m struct{ RunTimeTicks int64 }
-			json.Unmarshal([]byte(raw), &m)
+			logErr("decode media probe", json.Unmarshal([]byte(raw), &m))
 			duration = m.RunTimeTicks
 		}
 	}

@@ -86,7 +86,9 @@ func serveThumbnail(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) b
 		return true
 	}
 	cfg, format, e := image.DecodeConfig(src)
-	src.Seek(0, io.SeekStart)
+	if _, seekErr := src.Seek(0, io.SeekStart); seekErr != nil {
+		return false
+	}
 	if e != nil || (format != "jpeg" && format != "png") || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 25000000 {
 		return false
 	}
@@ -101,7 +103,9 @@ func serveThumbnail(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) b
 		return false
 	}
 	img, _, e := image.Decode(src)
-	src.Seek(0, io.SeekStart)
+	if _, seekErr := src.Seek(0, io.SeekStart); seekErr != nil {
+		return false
+	}
 	if e != nil {
 		return false
 	}

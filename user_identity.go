@@ -1,6 +1,8 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
 	"strings"
@@ -21,7 +23,9 @@ func (a *App) userIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var oldName string
-	_ = a.db.QueryRow("SELECT name FROM users WHERE id=?", b.ID).Scan(&oldName)
+	if err := a.db.QueryRow("SELECT name FROM users WHERE id=?", b.ID).Scan(&oldName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		logErr("load user name", err)
+	}
 	if b.Name != oldName && !validMemberName(b.Name) {
 		fail(w, 400, "用户名需为 2–24 位字母、数字、中文、下划线、短横线、@ 或 .")
 		return
@@ -31,7 +35,7 @@ func (a *App) userIdentity(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "保存失败")
 		return
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	result, e := tx.Exec("UPDATE users SET name=? WHERE id=?", b.Name, b.ID)
 	if e != nil {
 		fail(w, 409, "用户名已存在或保存失败")

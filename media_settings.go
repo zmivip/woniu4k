@@ -47,7 +47,7 @@ func (a *App) probeSettings() ProbeSettings {
 	c := ProbeSettings{Browse: true, PreloadNext: true, Directory: filepath.Join(mediaInfoRoot(), "media-info"), Concurrency: 1}
 	var raw string
 	if a.db.QueryRow("SELECT v FROM settings WHERE k='media_info'").Scan(&raw) == nil {
-		json.Unmarshal([]byte(raw), &c)
+		logErr("decode media_info settings", json.Unmarshal([]byte(raw), &c))
 	}
 	if c.Concurrency < 1 {
 		c.Concurrency = 1
@@ -97,8 +97,12 @@ func (a *App) mediaSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "保存目录不可写")
 		return
 	}
-	f.Close()
-	os.Remove(f.Name())
+	if closeErr := f.Close(); closeErr != nil {
+		_ = os.Remove(f.Name())
+		fail(w, 400, "保存目录不可写")
+		return
+	}
+	_ = os.Remove(f.Name())
 	old := a.probeSettings()
 	if old.Directory != c.Directory {
 		// Copy only our validated cache records. Keep originals until the setting commits.
@@ -130,7 +134,7 @@ func (a *App) mediaSettings(w http.ResponseWriter, r *http.Request) {
 			var rec mediaRecord
 			b, e := os.ReadFile(p)
 			if e == nil && json.Unmarshal(b, &rec) == nil && rec.ItemID != "" && filepath.Base(p) == digest(rec.ItemID)+".json" {
-				os.Remove(p)
+				logErr("remove migrated media cache", os.Remove(p))
 			}
 		}
 	}
@@ -260,13 +264,13 @@ func atomicMediaFile(dir string, rec mediaRecord) error {
 	if e != nil {
 		return e
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	if _, e = f.Write(b); e != nil {
-		f.Close()
+		_ = f.Close()
 		return e
 	}
 	if e = f.Sync(); e != nil {
-		f.Close()
+		_ = f.Close()
 		return e
 	}
 	if e = f.Close(); e != nil {
@@ -368,7 +372,7 @@ func (a *App) migrateMedia() error {
 			var rec mediaRecord
 			var raw string
 			if e = rows.Scan(&rec.ItemID, &rec.Source, &rec.Path, &raw); e != nil {
-				rows.Close()
+				closeQuietly(rows)
 				return e
 			}
 			after = rec.ItemID
@@ -378,7 +382,7 @@ func (a *App) migrateMedia() error {
 			}
 		}
 		e = rows.Err()
-		rows.Close()
+		closeQuietly(rows)
 		if e != nil {
 			return e
 		}

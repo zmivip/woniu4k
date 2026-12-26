@@ -71,7 +71,7 @@ func newFrontWithPlaybackTTL(upstream, public string, key []byte, ttl time.Durat
 			return fmt.Errorf("response too large")
 		}
 		b, e := io.ReadAll(io.LimitReader(resp.Body, (16<<20)+1))
-		resp.Body.Close()
+		closeQuietly(resp.Body)
 		if e != nil {
 			return e
 		}
@@ -103,7 +103,7 @@ func newFrontWithPlaybackTTL(upstream, public string, key []byte, ttl time.Durat
 					if r.StatusCode == 200 && json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&user) == nil && !user.Policy.IsDisabled && user.Id != "" {
 						name = user.Name
 					}
-					r.Body.Close()
+					closeQuietly(r.Body)
 				}
 			}
 
@@ -187,7 +187,7 @@ func (c *playbackTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			}{io.MultiReader(bytes.NewReader(body), r.Body), r.Body}
 			return c.base.RoundTrip(r)
 		}
-		r.Body.Close()
+		closeQuietly(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	// Include all client parameters, body and headers: device profiles and user /
@@ -230,7 +230,7 @@ func (c *playbackTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
 	if err != nil {
-		resp.Body.Close()
+		closeQuietly(resp.Body)
 		return nil, err
 	}
 	if len(raw) > 1<<20 {
@@ -240,7 +240,7 @@ func (c *playbackTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}{io.MultiReader(bytes.NewReader(raw), resp.Body), resp.Body}
 		return resp, nil
 	}
-	resp.Body.Close()
+	closeQuietly(resp.Body)
 	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	if json.Valid(raw) {
 		c.mu.Lock()

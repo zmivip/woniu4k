@@ -22,7 +22,7 @@ func (a *App) gatewayFor(targetURL string) http.Handler {
 	proxy.Transport = &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext, ResponseHeaderTimeout: 40 * time.Second, MaxIdleConns: 100, MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}
 	proxy.ModifyResponse = func(res *http.Response) error {
 		if isVideoRequest(res.Request.URL.Path) && res.StatusCode >= 200 && res.StatusCode < 300 {
-			res.Body.Close()
+			closeQuietly(res.Body)
 			return errors.New("NanShare did not return a redirect; video relaying is disabled")
 		}
 		return nil
@@ -94,7 +94,7 @@ func (a *App) resolveNanShare(w http.ResponseWriter, r *http.Request) {
 	}
 	proxy.ModifyResponse = func(res *http.Response) error {
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
-			res.Body.Close()
+			closeQuietly(res.Body)
 			return errors.New("redirect required")
 		}
 		return nil

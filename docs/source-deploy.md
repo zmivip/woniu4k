@@ -57,7 +57,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o won
 
 ### 3.2 播放适配器 playback
 
-仓库已随附 Linux x86-64 二进制 `playback/bin/playback` 与完整源码 `go-playback/`（18 个 Go 文件，需 Go 1.27，纯 Go 依赖）。仅在修改源码或交叉编译 ARM64 时重新构建：
+仓库已随附 Linux x86-64 二进制 `playback/bin/playback` 与完整源码 `go-playback/`（19 个 Go 文件，需 Go 1.27，纯 Go 依赖）。仅在修改源码或交叉编译 ARM64 时重新构建：
 
 ```bash
 cd go-playback

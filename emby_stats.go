@@ -666,7 +666,7 @@ func (a *App) compatSubmitCustomQuery(w http.ResponseWriter, r *http.Request, u 
 		fail(w, 400, "查询失败")
 		return
 	}
-	defer rows.Close()
+	defer closeQuietly(rows)
 	dbCols, err := rows.Columns()
 	if err != nil {
 		fail(w, 500, "查询失败")

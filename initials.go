@@ -29,7 +29,7 @@ func (a *App) initialsSchema() error {
 	if e != nil {
 		return e
 	}
-	defer tx.Rollback()
+	defer rollbackTx(tx)
 	if _, e = tx.Exec("SET LOCAL statement_timeout='5min'"); e != nil {
 		return e
 	}

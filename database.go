@@ -50,7 +50,7 @@ func openDatabase(dsn string) (*Database, error) {
 	d.SetConnMaxIdleTime(time.Minute)
 	d.SetConnMaxLifetime(30 * time.Minute)
 	if e = d.Ping(); e != nil {
-		d.Close()
+		closeQuietly(d)
 		return nil, e
 	}
 	return &Database{d}, nil

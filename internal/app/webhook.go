@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -77,7 +76,7 @@ func (a *App) emitWebhook(event string, data M) {
 					outboundWebhooks.logThrottled("outbound webhook failed: %v", err)
 					continue
 				}
-				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				discardBody(resp.Body, 4096)
 				closeQuietly(resp.Body)
 				if resp.StatusCode >= 300 {
 					outboundWebhooks.logThrottled("outbound webhook rejected: HTTP %d", resp.StatusCode)

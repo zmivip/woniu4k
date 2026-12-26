@@ -1,5 +1,12 @@
 # 更新日志
 
+## 2026-12-26 — 拆分 internal/store 持久层与收敛忽略错误 / any
+
+- 新增 `internal/store` 子包：`Database` / `Transaction` 连接封装（含连接池参数）、`?` → `$n` 参数绑定、`BackupEnv`、`Placeholders` 与全部幂等 schema 迁移（base / extra / member / playbackActivity / browse / tmdb / postgres / versions / initials / user_logins，含拼音首字母函数、索引、触发器与唯一约束）；`internal/app` 通过类型别名（`Database`、`Transaction`）和薄包装调用，原 `database.go`、`sqlutil.go`、`postgres_schema.go` 及各文件内 schema 方法移除，`main.go` 的 `init()` 精简为一次 `migrateSchema(a.db)`。
+- 忽略错误收敛：`_ =` 从 56 处减至 3 处有意保留（`closeQuietly` 只读关闭、`rollbackTx` 事务回滚、防账号枚举的 dummy bcrypt）；新增 `removeFile`、`removeTree`、`discardBody`、`writeBytes`、`flushResponse`、`atoiOrZero` 与响应编码日志等辅助，替换语句/临时文件关闭、临时文件清理、JSON 请求体解码、整数参数解析、响应写入、HTTP flush、fsnotify `Remove` 等处的盲目忽略。
+- `any` 收敛：SQL 参数切片统一为 `Args`（`= []any`）、JSON 对象统一为 `M`（`= map[string]any`），其余仅保留数据库驱动、JSON 动态结构与通用序列化边界所需的动态类型。
+- 测试：新增 `internal/store/store_test.go`（`Bind` / `Placeholders` / `BackupEnv`）；`gofmt`、`go vet`、`errcheck -ignoretests` 0 告警，`go test -count=1 ./...` 全过（`internal/app` 89.6s、`internal/store`、`internal/licensesdk`），`go-playback` 测试通过。
+
 ## 2026-12-26 — Postgres 备份恢复演练与文档
 
 - 完成 Postgres 备份恢复演练：在 `woniu4k` 容器内用 `pg_dump --format=custom --no-owner --no-acl` 生成数据库备份（329,737 字节），`pg_restore` 还原到临时 `postgres:17-bookworm` 容器成功；表 / 索引 / 约束计数（27 / 78 / 52）与 27 张表逐表行内容 MD5 完全一致，`users` 行数一致。

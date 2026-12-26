@@ -116,7 +116,7 @@ func (a *App) memberSeeLibrary(u User, lib string) bool {
 	return set[lib]
 }
 
-func memberScopeLibraries(where string, args []any, allowed map[string]bool) (string, []any) {
+func memberScopeLibraries(where string, args Args, allowed map[string]bool) (string, Args) {
 	if len(allowed) == 0 {
 		return where + " AND 0=1", args
 	}

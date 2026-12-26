@@ -79,13 +79,13 @@ func (a *App) commitSnapshot(lib string, current fileSnapshot, allowEmpty bool, 
 		if strings.EqualFold(filepath.Ext(p), ".strm") {
 			count++
 			if _, e = stmt.Exec(p); e != nil {
-				_ = stmt.Close()
+				closeQuietly(stmt)
 				return e
 			}
 		}
 	}
 	if _, e = stmt.Exec(); e != nil {
-		_ = stmt.Close()
+		closeQuietly(stmt)
 		return e
 	}
 	if e = stmt.Close(); e != nil {
@@ -101,7 +101,7 @@ func (a *App) commitSnapshot(lib string, current fileSnapshot, allowEmpty bool, 
 		}
 	}
 	filter := ""
-	args := []any{lib}
+	args := Args{lib}
 	if len(scopes) > 0 {
 		clauses := []string{}
 		for _, p := range scopes {

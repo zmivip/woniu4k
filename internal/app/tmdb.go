@@ -124,28 +124,6 @@ func (a *App) tmdbInit() {
 	}
 }
 
-func (a *App) tmdbSchema() error {
-	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS tmdb_cache(
- key TEXT PRIMARY KEY,
- data TEXT NOT NULL,
- updated BIGINT NOT NULL,
- expires BIGINT NOT NULL);
-CREATE INDEX IF NOT EXISTS tmdb_cache_expires ON tmdb_cache(expires);
-CREATE TABLE IF NOT EXISTS tmdb_items(
- item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
- media TEXT NOT NULL DEFAULT '',
- tmdb_id BIGINT NOT NULL DEFAULT 0,
- poster TEXT NOT NULL DEFAULT '',
- backdrop TEXT NOT NULL DEFAULT '',
- still TEXT NOT NULL DEFAULT '',
- year BIGINT NOT NULL DEFAULT 0,
- overview TEXT NOT NULL DEFAULT '',
- updated BIGINT NOT NULL DEFAULT 0,
- applied BIGINT NOT NULL DEFAULT 0,
- failed_until BIGINT NOT NULL DEFAULT 0);`)
-	return e
-}
-
 // ---- bounded single-flight ----
 
 func (a *App) tmdbDo(key string, fn func() error) error {
@@ -258,7 +236,7 @@ func (a *App) tmdbGet(path string, params url.Values) ([]byte, error) {
 	}
 	defer closeQuietly(res.Body)
 	if res.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+		discardBody(res.Body, 1<<20)
 		return nil, fmt.Errorf("tmdb http %d", res.StatusCode)
 	}
 	b, e := io.ReadAll(io.LimitReader(res.Body, 4<<20))
@@ -1249,7 +1227,7 @@ func (a *App) tmdbEnsureList(ctx context.Context, items []Item) {
 		failed, updated, tid int64
 	}
 	known := map[string]rowInfo{}
-	args := make([]any, 0, len(items))
+	args := make(Args, 0, len(items))
 	for _, x := range items {
 		args = append(args, x.ID)
 	}
@@ -1320,7 +1298,7 @@ func (a *App) tmdbListImages(items []Item) map[string]tmdbListImage {
 	if !a.tmdb.enabled || len(items) == 0 {
 		return nil
 	}
-	args := make([]any, 0, len(items))
+	args := make(Args, 0, len(items))
 	for _, x := range items {
 		args = append(args, x.ID)
 	}
@@ -1420,14 +1398,14 @@ func (a *App) tmdbImageBytes(ctx context.Context, src string) ([]byte, error) {
 					if os.Rename(tmp.Name(), fp) == nil {
 						a.tmdbNoteCacheWrite(int64(len(b)))
 					} else {
-						_ = os.Remove(tmp.Name())
+						removeFile(tmp.Name())
 					}
 				} else {
-					_ = os.Remove(tmp.Name())
+					removeFile(tmp.Name())
 				}
 			} else {
-				_ = tmp.Close()
-				_ = os.Remove(tmp.Name())
+				logErr("close tmdb temp file", tmp.Close())
+				removeFile(tmp.Name())
 			}
 		}
 	}

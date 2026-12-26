@@ -149,7 +149,7 @@ func (a *App) compatUserPolicy(w http.ResponseWriter, r *http.Request, u User, u
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	var raw map[string]any
+	var raw M
 	if e := json.NewDecoder(r.Body).Decode(&raw); e != nil {
 		fail(w, 400, "无效 JSON")
 		return
@@ -667,7 +667,7 @@ func (a *App) compatCollections(w http.ResponseWriter, r *http.Request, u User) 
 		if name == "" {
 			var b struct{ Name string }
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-			_ = json.NewDecoder(r.Body).Decode(&b)
+			logErr("decode collection name body", json.NewDecoder(r.Body).Decode(&b))
 			name = strings.TrimSpace(b.Name)
 		}
 		if name == "" {
@@ -851,7 +851,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 		}
 		allowed, restricted := a.memberAllowedLibrarySet(u)
 		where := "ci.collection_id=?"
-		args := []any{parent}
+		args := Args{parent}
 		if restricted {
 			if len(allowed) == 0 {
 				respond(w, M{"Items": []M{}, "TotalRecordCount": 0, "StartIndex": start})
@@ -900,7 +900,7 @@ func (a *App) compatCollectionsItems(w http.ResponseWriter, r *http.Request, u U
 		limit = 1000
 	}
 	query := "SELECT c.id, c.name, (SELECT count(*) FROM collection_items ci WHERE ci.collection_id=c.id) FROM collections c"
-	args := []any{}
+	args := Args{}
 	if search != "" {
 		escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(search)
 		query += " WHERE c.name ILIKE ? ESCAPE '\\'"

@@ -34,6 +34,9 @@ import (
 var assets fs.FS
 
 type M = map[string]any
+
+// Args is a list of bound SQL parameters (placeholders are always ?).
+type Args = []any
 type App struct {
 	scanControlMu sync.Mutex
 	scanResume    chan struct{}
@@ -106,31 +109,10 @@ func portalURL(r *http.Request) string {
 	return "http://" + net.JoinHostPort(host, "10308") + "/"
 }
 func (a *App) init() {
-	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL ,hash TEXT NOT NULL,admin BIGINT NOT NULL DEFAULT 0,first_admin BIGINT NOT NULL DEFAULT 0,max_devices BIGINT NOT NULL DEFAULT 2);
- CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,device TEXT NOT NULL,expires BIGINT NOT NULL);
- CREATE TABLE IF NOT EXISTS api_keys(id TEXT PRIMARY KEY,name TEXT NOT NULL,hash TEXT UNIQUE NOT NULL,created BIGINT NOT NULL);
- CREATE TABLE IF NOT EXISTS libraries(id TEXT PRIMARY KEY,name TEXT NOT NULL,path TEXT UNIQUE NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'idle',scanned BIGINT NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '',count BIGINT NOT NULL DEFAULT 0,duration DOUBLE PRECISION NOT NULL DEFAULT 0);
- CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY,lib TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,parent TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,path TEXT UNIQUE NOT NULL,url TEXT NOT NULL DEFAULT '',overview TEXT NOT NULL DEFAULT '',poster TEXT NOT NULL DEFAULT '',year BIGINT NOT NULL DEFAULT 0,season BIGINT NOT NULL DEFAULT 0,episode BIGINT NOT NULL DEFAULT 0,mtime BIGINT NOT NULL DEFAULT 0,size BIGINT NOT NULL DEFAULT 0,seen TEXT NOT NULL);
- CREATE INDEX IF NOT EXISTS items_lib_name ON items(lib,name,id);
- CREATE INDEX IF NOT EXISTS items_parent_name ON items(parent,name,id);
- CREATE INDEX IF NOT EXISTS items_kind ON items(kind);
- CREATE INDEX IF NOT EXISTS items_seen ON items(lib,seen);
- CREATE TABLE IF NOT EXISTS plays(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,device TEXT NOT NULL,item TEXT NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(user_id,device));
- CREATE TABLE IF NOT EXISTS userdata(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,item TEXT REFERENCES items(id) ON DELETE CASCADE,position BIGINT NOT NULL DEFAULT 0,played BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(user_id,item));`)
-	must(e)
-	must(a.extraSchema())
-	must(a.memberSchema())
-	must(a.playbackActivitySchema())
-	must(a.browseSchema())
-	must(a.tmdbSchema())
+	if e := migrateSchema(a.db); e != nil {
+		log.Fatal(e)
+	}
 	a.tmdbInit()
-	must(a.postgresSchema())
-	must(a.versionsSchema())
-	must(a.initialsSchema())
-	mustExecLogin := `CREATE TABLE IF NOT EXISTS user_logins(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, last_login BIGINT NOT NULL)`
-	_, loginErr := a.db.Exec(mustExecLogin)
-	must(loginErr)
 	must(a.db.QueryRow("SELECT v FROM settings WHERE k='image_secret'").Scan(&a.cursorSecret))
 	if os.Getenv("SCHEMA_ONLY") == "1" {
 		return
@@ -164,12 +146,12 @@ func (a *App) init() {
 }
 func respond(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(v)
+	logErr("encode json response", json.NewEncoder(w).Encode(v))
 }
 func fail(w http.ResponseWriter, status int, s string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(M{"error": s, "Message": s})
+	logErr("encode error response", json.NewEncoder(w).Encode(M{"error": s, "Message": s}))
 }
 func body(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -371,6 +353,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	var u User
 	e := a.db.QueryRow("SELECT id,name,hash,admin,first_admin,max_devices FROM users WHERE lower(name)=lower(?)", b.Username).Scan(&u.ID, &u.Name, &u.Hash, &u.Admin, &u.First, &u.Max)
 	if e != nil {
+		// Equalize timing for unknown accounts; the dummy comparison result is unused.
 		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(b.Pw))
 		reason := "密码错误"
 		if e == sql.ErrNoRows {
@@ -466,7 +449,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if l == "/system/ping" {
 		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("Emby Server"))
+		writeBytes(w, []byte("Emby Server"))
 		return
 	}
 	if l == "/system/info/public" {
@@ -487,7 +470,10 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "Resource not found")
 			return
 		}
-		entries, _ := fs.ReadDir(assets, "web/strings")
+		entries, err := fs.ReadDir(assets, "web/strings")
+		if err != nil {
+			logErr("read embedded web strings", err)
+		}
 		for _, entry := range entries {
 			if !entry.IsDir() && strings.EqualFold(entry.Name(), name) {
 				b, err := fs.ReadFile(assets, "web/strings/"+entry.Name())
@@ -497,7 +483,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 				}
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				if r.Method == "GET" {
-					_, _ = w.Write(b)
+					writeBytes(w, b)
 				}
 				return
 			}
@@ -510,7 +496,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l == "/users/public" {
-		respond(w, []any{})
+		respond(w, []M{})
 		return
 	}
 	if p == "" || l == "/web" || l == "/web/index.html" || l == "/web/dashboard.html" || l == "/index.html" {
@@ -615,7 +601,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		for k, v := range map[string]string{"MovieCount": "Movie", "EpisodeCount": "Episode", "SeriesCount": "Series"} {
 			var n int
 			if restricted {
-				where, args := memberScopeLibraries("kind=?", []any{v}, allowed)
+				where, args := memberScopeLibraries("kind=?", Args{v}, allowed)
 				logErr("count items", a.db.QueryRow("SELECT count(*) FROM items WHERE "+where, args...).Scan(&n))
 			} else {
 				logErr("count items", a.db.QueryRow("SELECT count(*) FROM items WHERE kind=?", v).Scan(&n))
@@ -1252,7 +1238,7 @@ func (a *App) source(x Item, t string) M {
 	if ext == "" || len(ext) > 5 {
 		ext = "mkv"
 	}
-	return M{"Id": x.ID, "Name": x.Name, "Path": x.URL, "Protocol": "Http", "Type": "Default", "Container": ext, "IsRemote": true, "SupportsDirectPlay": true, "SupportsDirectStream": true, "SupportsTranscoding": false, "RequiresOpening": false, "RequiresClosing": false, "MediaStreams": []any{}, "DirectStreamUrl": "/emby/Videos/" + x.ID + "/stream." + ext + "?Static=true&api_key=" + url.QueryEscape(t), "AddApiKeyToDirectStreamUrl": false}
+	return M{"Id": x.ID, "Name": x.Name, "Path": x.URL, "Protocol": "Http", "Type": "Default", "Container": ext, "IsRemote": true, "SupportsDirectPlay": true, "SupportsDirectStream": true, "SupportsTranscoding": false, "RequiresOpening": false, "RequiresClosing": false, "MediaStreams": []M{}, "DirectStreamUrl": "/emby/Videos/" + x.ID + "/stream." + ext + "?Static=true&api_key=" + url.QueryEscape(t), "AddApiKeyToDirectStreamUrl": false}
 }
 func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 	if i == "root" || i == a.serverID {
@@ -1295,7 +1281,7 @@ func (a *App) single(w http.ResponseWriter, r *http.Request, u User, i string) {
 		m["UserData"] = M{"PlaybackPositionTicks": pos, "Played": played, "IsFavorite": false}
 	}
 	respond(w, m)
-	_ = http.NewResponseController(w).Flush()
+	flushResponse(w)
 }
 func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool) {
 	a.normalizeBrowseTypes(r, latest)
@@ -1304,7 +1290,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 	}
 	where := "1=1"
 	resume := strings.HasSuffix(strings.ToLower(r.URL.Path), "/resume") || strings.Contains(strings.ToLower(q(r, "Filters")), "isresumable")
-	args := []any{}
+	args := Args{}
 	allowedLibs, libRestricted := a.memberAllowedLibrarySet(u)
 	if !resume && !latest && (parentlessBrowse(r) || libraryTypes(r)) {
 		libs := a.libraryDTOsFor(u)
@@ -1434,7 +1420,7 @@ func (a *App) items(w http.ResponseWriter, r *http.Request, u User, latest bool)
 	}
 	if !u.API && browseMediaDetails(r) && len(loaded) == 1 && loaded[0].ID == strings.TrimSpace(q(r, "Ids")) && a.probeSettings().Browse {
 		defer func() {
-			_ = http.NewResponseController(w).Flush()
+			flushResponse(w)
 			a.queueProbe(loaded[0], token(r), r.UserAgent(), false)
 		}()
 	}
@@ -1588,8 +1574,8 @@ func (a *App) backup() (string, error) {
 	cmd := exec.CommandContext(ctx, "pg_dump", "--format=custom", "--no-owner", "--no-acl")
 	cmd.Env, e = postgresBackupEnv(os.Getenv("DATABASE_URL"))
 	if e != nil {
-		_ = f.Close()
-		_ = os.Remove(p + ".partial")
+		logErr("close backup file", f.Close())
+		removeFile(p + ".partial")
 		return "", e
 	}
 	cmd.Stdout = f
@@ -1599,11 +1585,11 @@ func (a *App) backup() (string, error) {
 		e = closeErr
 	}
 	if e != nil {
-		_ = os.Remove(p + ".partial")
+		removeFile(p + ".partial")
 		return "", e
 	}
 	if e = os.Rename(p+".partial", p); e != nil {
-		_ = os.Remove(p + ".partial")
+		removeFile(p + ".partial")
 		return "", e
 	}
 	files, _ := filepath.Glob("/app/backups/emby-*.dump")

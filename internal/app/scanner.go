@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -206,7 +205,7 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 	}
 	flush := func() error {
 		if stmt != nil {
-			_ = stmt.Close()
+			closeQuietly(stmt)
 		}
 		if tx == nil {
 			return nil
@@ -218,7 +217,7 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 	}
 	defer func() {
 		if stmt != nil {
-			_ = stmt.Close()
+			closeQuietly(stmt)
 		}
 		if tx != nil {
 			rollbackTx(tx)
@@ -278,8 +277,8 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 		if kind == "tvshows" {
 			x.Kind = "Episode"
 			if m := epPattern.FindStringSubmatch(x.Name); len(m) == 3 {
-				x.Season, _ = strconv.Atoi(m[1])
-				x.Episode, _ = strconv.Atoi(m[2])
+				x.Season = atoiOrZero(m[1])
+				x.Episode = atoiOrZero(m[2])
 			}
 			rel, _ := filepath.Rel(root, filepath.Dir(path))
 			if rel != "." {
@@ -300,7 +299,7 @@ func (a *App) scanLibraryScoped(lib string, incremental, allowEmpty bool, scopes
 					seasonPath := filepath.Dir(path)
 					season := Item{ID: digest(seasonPath)[:32], Lib: lib, Parent: series.ID, Name: filepath.Base(seasonPath), Kind: "Season", Path: seasonPath, Season: x.Season, Episode: x.Season}
 					if m := seasonDirPattern.FindStringSubmatch(filepath.Base(seasonPath)); len(m) == 2 {
-						season.Season, _ = strconv.Atoi(m[1])
+						season.Season = atoiOrZero(m[1])
 						season.Episode = season.Season
 						if x.Season == 0 {
 							x.Season = season.Season

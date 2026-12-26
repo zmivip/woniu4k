@@ -82,16 +82,6 @@ func memberFromEnv() *memberCenter {
 	}
 }
 
-func (a *App) memberSchema() error {
-	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS member_profile(
- user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
- expire_at BIGINT NOT NULL DEFAULT 0,
- disabled BIGINT NOT NULL DEFAULT 0,
- qq TEXT NOT NULL DEFAULT '',
- created BIGINT NOT NULL DEFAULT 0);`)
-	return e
-}
-
 type memberProfile struct {
 	Disabled bool
 }
@@ -251,12 +241,12 @@ func (a *App) deleteMemberFiles(member string) {
 		filepath.Join(m.dataDir, "locks", member+".lock"),
 	} {
 		if p != "" {
-			_ = os.Remove(p)
+			removeFile(p)
 		}
 	}
 	// The member portal keeps per-member encrypted credential history under
 	// history/<member>/; drop the whole directory.
-	_ = os.RemoveAll(filepath.Join(m.dataDir, "history", member))
+	removeTree(filepath.Join(m.dataDir, "history", member))
 }
 
 func atomicPrivateFile(path string, data []byte) error {
@@ -267,7 +257,7 @@ func atomicPrivateFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(f.Name()) }()
+	defer removeFile(f.Name())
 	if err = f.Chmod(0o600); err == nil {
 		_, err = f.Write(data)
 	}
@@ -358,13 +348,13 @@ func (a *App) memberRename(oldName, newName string) {
 		if json.Unmarshal(raw, &rec) == nil {
 			rec.Member = newName
 			if b, err := json.Marshal(rec); err == nil && atomicPrivateFile(m.bindingPath(newName), b) == nil {
-				_ = os.Remove(m.bindingPath(oldName))
+				removeFile(m.bindingPath(oldName))
 			}
 		}
 	}
 	moveCredential := func(oldPath, newPath string) {
 		if raw, err := os.ReadFile(oldPath); err == nil && atomicPrivateFile(newPath, raw) == nil {
-			_ = os.Remove(oldPath)
+			removeFile(oldPath)
 		}
 	}
 	moveCredential(m.cookie115Path(oldName), m.cookie115Path(newName))

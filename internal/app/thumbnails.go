@@ -10,7 +10,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,22 +30,22 @@ var thumbnailSlots = make(chan struct{}, 2)
 // Bounded JPEG thumbnails for native clients. Original PNG/WebP stays available
 // when no resize is requested; transparent artwork is kept in PNG format.
 func serveThumbnail(w http.ResponseWriter, r *http.Request, src io.ReadSeeker) bool {
-	width, _ := strconv.Atoi(q(r, "MaxWidth"))
-	height, _ := strconv.Atoi(q(r, "MaxHeight"))
+	width := atoiOrZero(q(r, "MaxWidth"))
+	height := atoiOrZero(q(r, "MaxHeight"))
 	if width <= 0 {
-		width, _ = strconv.Atoi(q(r, "Width"))
+		width = atoiOrZero(q(r, "Width"))
 	}
 	if height <= 0 {
-		height, _ = strconv.Atoi(q(r, "Height"))
+		height = atoiOrZero(q(r, "Height"))
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	for i, p := range parts {
 		if strings.EqualFold(p, "Images") && len(parts) > i+7 {
 			if width <= 0 {
-				width, _ = strconv.Atoi(parts[i+5])
+				width = atoiOrZero(parts[i+5])
 			}
 			if height <= 0 {
-				height, _ = strconv.Atoi(parts[i+6])
+				height = atoiOrZero(parts[i+6])
 			}
 			break
 		}

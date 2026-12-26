@@ -221,7 +221,12 @@ func (p *playbackFront) isGYPlaybackURL(u *url.URL) bool {
 	}
 	hosts := p.gyHosts
 	if hosts == nil {
-		hosts, _ = parseGYCarrierHosts(defaultGYCarrierHosts)
+		parsed, err := parseGYCarrierHosts(defaultGYCarrierHosts)
+		if err != nil {
+			logErr("parse default GY carrier hosts", err)
+			return false
+		}
+		hosts = parsed
 	}
 	entry, ok := hosts[strings.ToLower(u.Hostname())]
 	if !ok {
@@ -497,7 +502,9 @@ func (a *App) proxyPlaybackAdapter(w http.ResponseWriter, r *http.Request) bool 
 	}
 	w.WriteHeader(resp.StatusCode)
 	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<16))
+		if _, err := io.Copy(w, io.LimitReader(resp.Body, 1<<16)); err != nil {
+			logErr("copy upstream response", err)
+		}
 	}
 	return true
 }
@@ -693,7 +700,7 @@ func (a *App) playbackStatus(ctx context.Context) M {
 			ch <- result{key, M{"Configured": true, "Healthy": false}}
 			return
 		}
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		discardBody(resp.Body, 1024)
 		closeQuietly(resp.Body)
 		ch <- result{key, M{"Configured": true, "Healthy": resp.StatusCode == http.StatusOK}}
 	}
@@ -710,14 +717,14 @@ func (p *playbackFront) memberAuthHandler(a *App) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		writeBytes(w, []byte(`{"ok":true}`))
 	})
 	mux.HandleFunc("/internal/member/authorize", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		deny := func(status int) {
 			w.WriteHeader(status)
-			_, _ = w.Write([]byte(`{"allowed":false}`))
+			writeBytes(w, []byte(`{"allowed":false}`))
 		}
 		if r.Method != http.MethodGet {
 			deny(http.StatusMethodNotAllowed)
@@ -733,7 +740,7 @@ func (p *playbackFront) memberAuthHandler(a *App) http.Handler {
 			deny(http.StatusForbidden)
 			return
 		}
-		_, _ = w.Write([]byte(`{"allowed":true}`))
+		writeBytes(w, []byte(`{"allowed":true}`))
 	})
 	return mux
 }

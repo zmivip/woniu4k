@@ -21,14 +21,17 @@ func keeperMedia(b []byte) (M, error) {
 		}
 		raw = list[0]
 	}
-	m, ok := raw.(map[string]any)
+	m, ok := raw.(M)
 	if !ok {
 		return nil, fmt.Errorf("无效媒体信息")
 	}
-	if v, ok := m["MediaSourceInfo"].(map[string]any); ok {
+	if v, ok := m["MediaSourceInfo"].(M); ok {
 		m = v
 	} else if v, ok := m["MediaSources"].([]any); ok && len(v) == 1 {
-		m, _ = v[0].(map[string]any)
+		m, ok = v[0].(M)
+		if !ok {
+			return nil, fmt.Errorf("无效媒体信息")
+		}
 	}
 	streams, ok := m["MediaStreams"].([]any)
 	if !ok || len(streams) == 0 {

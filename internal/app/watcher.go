@@ -84,7 +84,7 @@ func (a *App) watchMediaContext(ctx context.Context) {
 				}
 			}
 			if !keep {
-				_ = w.Remove(p)
+				logErr("unwatch path", w.Remove(p))
 				delete(watched, p)
 			}
 		}
@@ -134,7 +134,7 @@ func (a *App) watchMediaContext(ctx context.Context) {
 			if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
 				for p := range watched {
 					if p == ev.Name || strings.HasPrefix(p, ev.Name+"/") {
-						_ = w.Remove(p)
+						logErr("unwatch path", w.Remove(p))
 						delete(watched, p)
 					}
 				}

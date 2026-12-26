@@ -63,7 +63,7 @@ func debugHeaders(h http.Header) http.Header {
 }
 func debugJSON(v any) any {
 	switch x := v.(type) {
-	case map[string]any:
+	case M:
 		for k, val := range x {
 			if debugSecret(k) {
 				x[k] = "[REDACTED]"

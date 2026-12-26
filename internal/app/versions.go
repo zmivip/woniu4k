@@ -8,15 +8,6 @@ import (
 // Stable identity, independent of video encoding. Unknown episodes stay separate.
 const versionExpr = "media_version_key_v2(kind,path,name,year,season,episode,id)"
 
-func (a *App) versionsSchema() error {
-	_, e := a.db.Exec(`CREATE OR REPLACE FUNCTION media_version_key_v2(k text,p text,n text,y bigint,s bigint,ep bigint,i text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS '
- SELECT CASE WHEN k NOT IN (''Movie'',''Episode'',''Series'',''Season'') THEN ''id:''||i
- WHEN k IN (''Episode'',''Season'') AND ((k=''Episode'' AND ep<=0) OR substring(p from ''[{]tmdb(?:id)?-([0-9]+)[}]'') IS NULL) THEN ''id:''||i
- ELSE k||'':''||COALESCE(''tmdb:''||substring(p from ''[{]tmdb(?:id)?-([0-9]+)[}]''),CASE WHEN y>0 THEN ''name:''||lower(trim(n))||'':''||y::text ELSE ''id:''||i END)||CASE WHEN k=''Episode'' THEN '':''||s::text||'':''||ep::text WHEN k=''Season'' THEN '':''||s::text ELSE '''' END END';
- CREATE INDEX IF NOT EXISTS items_version_key_v2 ON items(media_version_key_v2(kind,path,name,year,season,episode,id));`)
-	return e
-}
-
 // versionGrouping returns a SQL expression from a closed set: the constant
 // versionExpr (optionally suffixed with lib/path) or the literal column "id".
 // Callers may concatenate the result into SQL because it never contains
@@ -34,7 +25,7 @@ func (a *App) versionGrouping() string {
 // mergeWhere narrows where to one representative per version group. where
 // must be internal SQL using ? placeholders only; args are passed through
 // unchanged.
-func (a *App) mergeWhere(where string, args []any) (string, []any) {
+func (a *App) mergeWhere(where string, args Args) (string, Args) {
 	group := a.versionGrouping()
 	if group == "id" {
 		return where, args

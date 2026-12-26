@@ -160,11 +160,12 @@ func (a *App) enrich(x Item, m M) {
 		m["ImageTags"].(M)["Primary"] = a.imageTag(x.ID, "Primary", "cover")
 	}
 	if x.Kind == "Episode" {
-		parent, _ := a.item(x.Parent)
-		if parent.Kind == "Season" {
+		parent, parentErr := a.item(x.Parent)
+		if parentErr == nil && parent.Kind == "Season" {
 			m["SeasonId"] = parent.ID
 			m["SeasonName"] = parent.Name
-			parent, _ = a.item(parent.Parent)
+			parent, parentErr = a.item(parent.Parent)
+			logErr("load series item", parentErr)
 		}
 		if parent.Kind == "Series" {
 			m["SeriesId"] = parent.ID
@@ -281,7 +282,7 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 	}
 
 	filter := "id IN (SELECT id FROM candidates) AND kind=? AND id<>?"
-	filterArgs := []any{x.Kind, x.ID}
+	filterArgs := Args{x.Kind, x.ID}
 	if !u.API {
 		group := a.versionGrouping()
 		filter = "id IN (SELECT id FROM candidates) AND kind=? AND " + group + "<>(SELECT " + group + " FROM items WHERE id=?)"
@@ -302,7 +303,7 @@ func (a *App) similar(w http.ResponseWriter, r *http.Request, u User, i string) 
 			filterArgs = append(filterArgs, id)
 		}
 	}
-	params := []any{x.ID, x.Kind, x.Year, x.ID, x.Kind, x.ID}
+	params := Args{x.ID, x.Kind, x.Year, x.ID, x.Kind, x.ID}
 	params = append(params, filterArgs...)
 	params = append(params, x.ID, x.Year, limit)
 	rows, e := a.db.Query(`WITH candidates AS (
@@ -388,12 +389,14 @@ func mergeCachedMedia(dst, cache M) {
 		dst[k] = v
 	}
 	if cache["Partial"] == true {
-		raw, _ := json.Marshal(cache["MediaStreams"])
+		rawPartial, err := json.Marshal(cache["MediaStreams"])
+		logErr("encode partial media streams", err)
 		var partial []M
-		logErr("decode partial media streams", json.Unmarshal(raw, &partial))
-		raw, _ = json.Marshal(dst["MediaStreams"])
+		logErr("decode partial media streams", json.Unmarshal(rawPartial, &partial))
+		rawStreams, err := json.Marshal(dst["MediaStreams"])
+		logErr("encode media streams", err)
 		var streams []M
-		logErr("decode media streams", json.Unmarshal(raw, &streams))
+		logErr("decode media streams", json.Unmarshal(rawStreams, &streams))
 		for _, p := range partial {
 			if p["Type"] == "Video" {
 				for _, v := range streams {

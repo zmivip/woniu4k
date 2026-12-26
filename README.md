@@ -89,6 +89,7 @@ docker compose build && docker compose up -d
 | --- | --- |
 | `main.go` | 程序入口：`//go:embed web/*` 嵌入静态资源并调用 `internal/app.Run` |
 | `internal/app/*.go` | woniu4k 主服务 Go 源码（Emby 兼容接口、扫描、播放改写、会员策略、管理接口） |
+| `internal/store/*.go` | 持久层子包：PostgreSQL 连接封装、`?` 到 `$n` 参数绑定、备份环境变量与全部 schema 迁移 |
 | `web/strings/` | Emby 客户端多语言字符串与 `manifest.json`（嵌入二进制） |
 | `internal/licensesdk/` | 授权校验空实现（开源版不连接授权服务） |
 | `Dockerfile` | 主服务镜像构建文件（仅构建 `woniu4k` 镜像） |

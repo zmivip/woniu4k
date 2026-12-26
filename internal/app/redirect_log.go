@@ -18,7 +18,7 @@ func (a *App) beginRedirectLog(w *http.ResponseWriter, r *http.Request) func() {
 	*w = tracked
 	return func() {
 		elapsed := time.Since(started)
-		_ = http.NewResponseController(tracked.ResponseWriter).Flush()
+		flushResponse(tracked.ResponseWriter)
 		status := tracked.status
 		if status == 0 {
 			status = 200

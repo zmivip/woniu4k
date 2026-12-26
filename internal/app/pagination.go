@@ -30,7 +30,7 @@ type pageCache struct {
 	Entries map[string]pageEntry
 }
 
-func (a *App) pageSignature(r *http.Request, where, order string, args []any) string {
+func (a *App) pageSignature(r *http.Request, where, order string, args Args) string {
 	b, _ := json.Marshal([]any{where, order, args, token(r), q(r, "Limit"), q(r, "EnableTotalRecordCount")})
 	return digest(string(b))
 }
@@ -141,7 +141,7 @@ func itemSortValue(x Item, col string) string {
 	}
 	return ""
 }
-func (a *App) pageItems(r *http.Request, u User, where string, args []any, order string, limit int) ([]Item, pageToken, string, bool, error) {
+func (a *App) pageItems(r *http.Request, u User, where string, args Args, order string, limit int) ([]Item, pageToken, string, bool, error) {
 	key := a.pageSignature(r, where, order, args)
 	p, e := a.pageStart(r, key)
 	if e != nil {
@@ -179,7 +179,7 @@ func (a *App) pageItems(r *http.Request, u User, where string, args []any, order
 	for _, col := range columns {
 		orderParts = append(orderParts, col+direction)
 	}
-	params := append([]any{}, args...)
+	params := append(Args{}, args...)
 	// The resume column binds u.ID twice: once in the WHERE tuple comparison
 	// and once in ORDER BY. Arguments must follow the order the markers appear
 	// in the final statement.
@@ -306,7 +306,7 @@ func (a *App) listDTO(x Item, r *http.Request, u User, tm tmdbListImage) M {
 func (a *App) listDTOs(items []Item, r *http.Request, u User) []M {
 	out := make([]M, 0, len(items))
 	positions := map[string]int{}
-	args := []any{u.ID}
+	args := Args{u.ID}
 	tmdbImgs := a.tmdbListImages(items)
 	for _, x := range items {
 		positions[x.ID] = len(out)

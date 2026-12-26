@@ -236,7 +236,7 @@ func (a *App) sessionCommand(w http.ResponseWriter, r *http.Request, u User, sid
 		Name      string
 		Arguments M
 	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&b)
+	logErr("decode session command body", json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&b))
 	if uid, dev, itemID, ok := a.sessionRow(sid); ok {
 		if u.Admin || u.API || u.ID == uid {
 			if strings.EqualFold(strings.TrimSpace(b.Name), "Stop") {

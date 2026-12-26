@@ -21,16 +21,6 @@ import (
 	"time"
 )
 
-func (a *App) browseSchema() error {
-	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS item_metadata(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS item_people(item TEXT REFERENCES items(id) ON DELETE CASCADE,person TEXT,name TEXT,role TEXT,type TEXT,thumb TEXT,PRIMARY KEY(item,person,type));
- CREATE INDEX IF NOT EXISTS people_person ON item_people(person);
- CREATE TABLE IF NOT EXISTS actor_image_failures(person TEXT PRIMARY KEY, path TEXT NOT NULL, expires BIGINT NOT NULL);`)
-	if e == nil {
-		_, e = a.db.Exec("INSERT INTO settings(k,v) VALUES('image_secret',?) ON CONFLICT DO NOTHING", id()+id())
-	}
-	return e
-}
 func personID(name string) string { return "person-" + digest(strings.TrimSpace(name))[:32] }
 func (a *App) metadata(x Item) sidecar {
 	var raw string
@@ -378,7 +368,7 @@ func (a *App) serveImage(w http.ResponseWriter, r *http.Request, i string) {
 		}
 		w.Header().Set("Content-Type", "image/png")
 		if r.Method != "HEAD" {
-			_ = png.Encode(w, img)
+			logErr("encode poster png", png.Encode(w, img))
 		}
 		return
 	}
@@ -526,7 +516,7 @@ func (a *App) browseRoute(w http.ResponseWriter, r *http.Request, u User, p stri
 	if l == "/movies/recommendations" {
 		var seed, name string
 		seedSQL := "SELECT i.id,i.name FROM items i JOIN userdata d ON d.item=i.id LEFT JOIN resume_activity ra ON ra.item=i.id AND ra.user_id=d.user_id WHERE d.user_id=? AND (d.played=1 OR d.position>0) AND i.kind='Movie' AND (?='' OR i.lib=?)"
-		seedArgs := []any{u.ID, q(r, "ParentId"), q(r, "ParentId")}
+		seedArgs := Args{u.ID, q(r, "ParentId"), q(r, "ParentId")}
 		if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
 			if len(allowed) == 0 {
 				respond(w, []M{})
@@ -586,7 +576,7 @@ func (a *App) personDTO(u User, i, name string) M {
 				ids = append(ids, id)
 			}
 			sort.Strings(ids)
-			args := []any{i}
+			args := Args{i}
 			for _, id := range ids {
 				args = append(args, id)
 			}
@@ -614,7 +604,7 @@ func (a *App) personVisible(u User, i string) bool {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	args := []any{i}
+	args := Args{i}
 	for _, id := range ids {
 		args = append(args, id)
 	}
@@ -635,7 +625,7 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 	if a.hideMissingActors() {
 		where += " AND EXISTS (SELECT 1 FROM item_people visible WHERE visible.person=item_people.person AND visible.thumb<>'' AND NOT EXISTS (SELECT 1 FROM actor_image_failures f WHERE f.person=visible.person AND f.path=visible.thumb AND f.expires>extract(epoch from now())))"
 	}
-	args := []any{}
+	args := Args{}
 	if s := q(r, "SearchTerm"); s != "" {
 		where += " AND name ILIKE ?"
 		args = append(args, "%"+s+"%")
@@ -739,7 +729,7 @@ func (a *App) persons(w http.ResponseWriter, r *http.Request, users ...User) {
 }
 func (a *App) genres(w http.ResponseWriter, r *http.Request, u User, list bool) {
 	query := "SELECT DISTINCT g.genre FROM item_genres g JOIN items i ON i.id=g.item WHERE (?='' OR i.lib=?)"
-	args := []any{q(r, "ParentId"), q(r, "ParentId")}
+	args := Args{q(r, "ParentId"), q(r, "ParentId")}
 	if allowed, restricted := a.memberAllowedLibrarySet(u); restricted {
 		if len(allowed) == 0 {
 			if list {
@@ -793,7 +783,7 @@ func (a *App) genres(w http.ResponseWriter, r *http.Request, u User, list bool) 
 		}
 	}
 }
-func (a *App) browseFilters(r *http.Request, u User, where string, args []any, latest bool) (string, []any) {
+func (a *App) browseFilters(r *http.Request, u User, where string, args Args, latest bool) (string, Args) {
 	filters := strings.ToLower(q(r, "Filters"))
 	if strings.EqualFold(q(r, "IsPlayed"), "true") || strings.Contains(filters, "isplayed") {
 		where += " AND id IN (SELECT item FROM userdata WHERE user_id=? AND played=1)"

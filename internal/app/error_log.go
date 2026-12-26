@@ -41,7 +41,11 @@ func (a *App) recordError(r *http.Request, name, detail string) {
 		v.State = "error"
 		v.Error = detail
 		if r != nil {
-			v.IP, _, _ = net.SplitHostPort(r.RemoteAddr)
+			if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				v.IP = host
+			} else {
+				v.IP = r.RemoteAddr
+			}
 			v.Client = r.UserAgent()
 			v.Current = r.Method + " " + r.URL.Path
 		}

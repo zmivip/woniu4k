@@ -20,28 +20,6 @@ var playbackActivityColumns = []string{
 	"Client", "ClientName", "DeviceName", "RemoteEndPoint", "ItemType", "Location", "ISP",
 }
 
-func (a *App) playbackActivitySchema() error {
-	_, e := a.db.Exec(`CREATE TABLE IF NOT EXISTS playbackactivity(
- id BIGSERIAL PRIMARY KEY,
- userid TEXT NOT NULL DEFAULT '',
- username TEXT NOT NULL DEFAULT '',
- itemid TEXT NOT NULL DEFAULT '',
- itemname TEXT NOT NULL DEFAULT '',
- playduration BIGINT NOT NULL DEFAULT 0,
- datecreated TEXT NOT NULL DEFAULT '',
- client TEXT NOT NULL DEFAULT '',
- clientname TEXT NOT NULL DEFAULT '',
- devicename TEXT NOT NULL DEFAULT '',
- remoteendpoint TEXT NOT NULL DEFAULT '',
- itemtype TEXT NOT NULL DEFAULT '',
- location TEXT NOT NULL DEFAULT '',
- isp TEXT NOT NULL DEFAULT '');
- CREATE INDEX IF NOT EXISTS playbackactivity_date ON playbackactivity(datecreated);
- CREATE INDEX IF NOT EXISTS playbackactivity_user ON playbackactivity(userid,datecreated);
- CREATE INDEX IF NOT EXISTS playbackactivity_item ON playbackactivity(itemid);`)
-	return e
-}
-
 // ---- SQLite-style custom query translation ----
 
 type sqlToken struct {
@@ -677,11 +655,11 @@ func (a *App) compatSubmitCustomQuery(w http.ResponseWriter, r *http.Request, u 
 		fail(w, 400, "查询列解析失败")
 		return
 	}
-	results := make([][]any, 0, 64)
+	results := make([]Args, 0, 64)
 	const maxRows = 10000
 	for rows.Next() {
-		vals := make([]any, len(dbCols))
-		ptrs := make([]any, len(dbCols))
+		vals := make(Args, len(dbCols))
+		ptrs := make(Args, len(dbCols))
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
@@ -689,7 +667,7 @@ func (a *App) compatSubmitCustomQuery(w http.ResponseWriter, r *http.Request, u 
 			fail(w, 500, "查询失败")
 			return
 		}
-		out := make([]any, len(vals))
+		out := make(Args, len(vals))
 		for i, v := range vals {
 			out[i] = normalizeSQLValue(v)
 		}

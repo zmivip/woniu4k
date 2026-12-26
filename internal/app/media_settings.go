@@ -98,11 +98,11 @@ func (a *App) mediaSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if closeErr := f.Close(); closeErr != nil {
-		_ = os.Remove(f.Name())
+		removeFile(f.Name())
 		fail(w, 400, "保存目录不可写")
 		return
 	}
-	_ = os.Remove(f.Name())
+	removeFile(f.Name())
 	old := a.probeSettings()
 	if old.Directory != c.Directory {
 		// Copy only our validated cache records. Keep originals until the setting commits.
@@ -264,13 +264,13 @@ func atomicMediaFile(dir string, rec mediaRecord) error {
 	if e != nil {
 		return e
 	}
-	defer func() { _ = os.Remove(f.Name()) }()
+	defer removeFile(f.Name())
 	if _, e = f.Write(b); e != nil {
-		_ = f.Close()
+		logErr("close media settings temp", f.Close())
 		return e
 	}
 	if e = f.Sync(); e != nil {
-		_ = f.Close()
+		logErr("close media settings temp", f.Close())
 		return e
 	}
 	if e = f.Close(); e != nil {

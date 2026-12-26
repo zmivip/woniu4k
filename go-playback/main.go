@@ -41,7 +41,9 @@ func main() {
 		if e != nil || len(cookieKey) < 16 {
 			log.Fatal("COOKIE_KEY_FILE required")
 		}
-		handler = newP115(key, legacyShareResolver(cookieKey, dir, "https://proapi.115.com"))
+		client := legacyShareHTTPClient()
+		keepLegacy115Warm(client, legacy115API)
+		handler = newP115(key, newLegacyShareResolver(cookieKey, dir, legacy115API, client))
 		gate, err := playbackBridgeFromEnv("115")
 		if err != nil {
 			log.Fatal(err)

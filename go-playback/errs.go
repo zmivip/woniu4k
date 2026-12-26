@@ -19,3 +19,10 @@ func logErr(op string, err error) {
 		log.Printf("%s: %v", op, err)
 	}
 }
+
+// discardBody drains a bounded response body so the connection can be reused.
+func discardBody(r io.Reader, limit int64) {
+	if _, err := io.Copy(io.Discard, io.LimitReader(r, limit)); err != nil {
+		logErr("discard response body", err)
+	}
+}

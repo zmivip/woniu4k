@@ -200,3 +200,29 @@ func TestLegacy115ShareResolverRespectsURLExpiry(t *testing.T) {
 		t.Fatalf("upstream hits = %d, want 2 (expiring URL must not be cached)", hits.Load())
 	}
 }
+
+func TestLegacyShareHTTPClientKeepsConnectionsWarm(t *testing.T) {
+	tr, ok := legacyShareHTTPClient().Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("custom transport required")
+	}
+	if tr.IdleConnTimeout < 5*time.Minute || tr.TLSClientConfig == nil || tr.TLSClientConfig.ClientSessionCache == nil {
+		t.Fatal("keep-alive or TLS session cache not configured")
+	}
+}
+
+func TestWarm115OnceTouchesEndpoint(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path != "/" {
+			t.Errorf("warm path = %q, want /", r.URL.Path)
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	warm115Once(legacyShareHTTPClient(), srv.URL)
+	if hits.Load() != 1 {
+		t.Fatalf("warm hits = %d, want 1", hits.Load())
+	}
+}

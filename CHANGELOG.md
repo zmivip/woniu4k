@@ -2,7 +2,7 @@
 
 ## 2026-12-26 — 缩短 115 换链延迟（连接复用、缓存与预取）
 
-- `go-playback/legacy115.go`：新增 `legacyShareHTTPClient`，为 115 API 启用长连接池（`IdleConnTimeout` 5 分钟、`MaxIdleConnsPerHost` 8）与 TLS 会话缓存（115 仅支持 TLS 1.2，复用会话可省一次握手 RTT）；换链结果缓存由 20 秒延长到 5 分钟（仍以 CDN URL 的 `t` 过期时间减 5 秒为上限）；新增按 cache key 的并发去重（singleflight），同一分享的并发 HEAD/GET 只发起一次 115 请求；上游请求抽为 `fetch115ShareURL`。
+- `go-playback/legacy115.go` / `main.go`：新增 `legacyShareHTTPClient`，为 115 API 启用长连接池（`IdleConnTimeout` 5 分钟、`MaxIdleConnsPerHost` 8）与 TLS 会话缓存（115 仅支持 TLS 1.2，复用会话可省一次握手 RTT）；p115 模式启动时由 `keepLegacy115Warm` 每 30 秒轻量保活连接，避免首播重新握手；换链结果缓存由 20 秒延长到 5 分钟（仍以 CDN URL 的 `t` 过期时间减 5 秒为上限）；新增按 cache key 的并发去重（singleflight），同一分享的并发 HEAD/GET 只发起一次 115 请求；上游请求抽为 `fetch115ShareURL`。
 - `internal/app/playback_front.go` / `main.go`：`/Items/{id}/PlaybackInfo` 返回签名 `/s` 地址时异步触发 `prewarm`，让本地 p115 适配器提前解析并写入缓存，隐藏首次换链等待；预热失败静默忽略，真实请求仍同步重试。
 - 测试：`go-playback/legacy115_test.go` 增加并发去重与短有效期 URL 不缓存用例；`internal/app/playback_front_test.go` 增加 `prewarm` 用例。
 

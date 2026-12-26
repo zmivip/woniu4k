@@ -23,6 +23,7 @@ import (
 const (
 	legacy115CacheTTL = 5 * time.Minute
 	legacy115CacheMax = 2048
+	legacy115API      = "https://proapi.115.com"
 )
 
 type legacyCached struct {
@@ -84,8 +85,39 @@ func legacyShareHTTPClient() *http.Client {
 	}
 }
 
+// warm115Once touches the 115 API to establish or keep alive the shared
+// HTTP connection. Errors are ignored; the next play reconnects normally.
+func warm115Once(client *http.Client, endpoint string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(endpoint, "/")+"/", nil)
+	if err != nil {
+		return
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return
+	}
+	discardBody(resp.Body, 1<<12)
+	closeQuietly(resp.Body)
+}
+
+// keepLegacy115Warm keeps the shared 115 API connection warm between plays
+// so the first share lookup does not pay a fresh TCP/TLS handshake.
+func keepLegacy115Warm(client *http.Client, endpoint string) {
+	go func() {
+		for {
+			warm115Once(client, endpoint)
+			time.Sleep(30 * time.Second)
+		}
+	}()
+}
+
 func legacyShareResolver(key []byte, dir, endpoint string) shareResolver {
-	client := legacyShareHTTPClient()
+	return newLegacyShareResolver(key, dir, endpoint, legacyShareHTTPClient())
+}
+
+func newLegacyShareResolver(key []byte, dir, endpoint string, client *http.Client) shareResolver {
 	var cache sync.Map
 	var flights legacyFlights
 	return func(ctx context.Context, u string, q url.Values) (string, error) {

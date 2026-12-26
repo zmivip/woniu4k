@@ -70,5 +70,10 @@ jobs:
         working-directory: go-playback
         run: |
           go vet ./...
+          # Rebuild errcheck with this module's Go toolchain: the binary installed
+          # by the main-module step is built with an older Go and cannot analyze
+          # a module that requires a newer Go version.
+          rm -f "$(go env GOPATH)/bin/errcheck"
+          go install github.com/kisielk/errcheck@v1.30.0
           "$(go env GOPATH)/bin/errcheck" -ignoretests ./...
           go test -count=1 ./...

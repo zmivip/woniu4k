@@ -736,10 +736,10 @@ func activityLogDTO(v activityEntry) M {
 			itemID = ""
 		case "complete":
 			typ, name = "VideoPlaybackStopped", "播放结束"
-			overview = nonEmptyJoin(username+" 停止播放 "+v.Name)
+			overview = nonEmptyJoin(username + " 停止播放 " + v.Name)
 		default:
 			typ, name = "VideoPlayback", "正在播放"
-			overview = nonEmptyJoin(username+" 开始播放 "+v.Name)
+			overview = nonEmptyJoin(username + " 开始播放 " + v.Name)
 		}
 	case "warning":
 		typ, name, severity = "AuthenticationFailure", "用户验证失败", "Warn"

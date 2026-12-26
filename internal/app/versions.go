@@ -16,6 +16,7 @@ func (a *App) versionsSchema() error {
  CREATE INDEX IF NOT EXISTS items_version_key_v2 ON items(media_version_key_v2(kind,path,name,year,season,episode,id));`)
 	return e
 }
+
 // versionGrouping returns a SQL expression from a closed set: the constant
 // versionExpr (optionally suffixed with lib/path) or the literal column "id".
 // Callers may concatenate the result into SQL because it never contains

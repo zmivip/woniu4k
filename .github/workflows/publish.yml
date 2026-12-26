@@ -50,6 +50,15 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
+      - name: Check gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Run errcheck
         run: |
           go install github.com/kisielk/errcheck@v1.30.0

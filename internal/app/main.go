@@ -7,11 +7,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"io/fs"
 	"errors"
 	"fmt"
-	"woniu4k/internal/licensesdk"
 	"golang.org/x/crypto/bcrypt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -27,6 +26,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"woniu4k/internal/licensesdk"
 )
 
 // assets holds the embedded web assets (web/strings, web/manifest.json) passed
@@ -1614,6 +1614,7 @@ func (a *App) backup() (string, error) {
 	}
 	return p, nil
 }
+
 // Run starts the woniu4k server. assetsFS is the embedded web/ tree built by
 // the root package; //go:embed cannot reference a parent directory, so the
 // embed directive stays in the root main package.

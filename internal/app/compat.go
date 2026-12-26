@@ -22,18 +22,18 @@ type sidecarActor struct {
 }
 
 type sidecar struct {
-	Plot    string   `xml:"plot"`
-	Runtime float64  `xml:"runtime"`
-	Rating  float64  `xml:"rating"`
-	Genres  []string `xml:"genre"`
-	Studios []string `xml:"studio"`
-	Actors  []sidecarActor `xml:"actor"`
-	OriginalTitle string   `xml:"originaltitle"`
-	Year          int      `xml:"year" json:"Year,omitempty"`
-	Premiered     string   `xml:"premiered"`
-	MPAA          string   `xml:"mpaa"`
-	Tagline       string   `xml:"tagline"`
-	Directors     []string `xml:"director"`
+	Plot          string         `xml:"plot"`
+	Runtime       float64        `xml:"runtime"`
+	Rating        float64        `xml:"rating"`
+	Genres        []string       `xml:"genre"`
+	Studios       []string       `xml:"studio"`
+	Actors        []sidecarActor `xml:"actor"`
+	OriginalTitle string         `xml:"originaltitle"`
+	Year          int            `xml:"year" json:"Year,omitempty"`
+	Premiered     string         `xml:"premiered"`
+	MPAA          string         `xml:"mpaa"`
+	Tagline       string         `xml:"tagline"`
+	Directors     []string       `xml:"director"`
 	UniqueIDs     []struct {
 		Type  string `xml:"type,attr"`
 		Value string `xml:",chardata"`

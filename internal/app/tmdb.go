@@ -348,19 +348,19 @@ type tmdbRawNamed struct {
 }
 
 type tmdbRawMovie struct {
-	ID                  int64           `json:"id"`
-	Title               string          `json:"title"`
-	OriginalTitle       string          `json:"original_title"`
-	Overview            string          `json:"overview"`
-	Tagline             string          `json:"tagline"`
-	Genres              []tmdbRawNamed  `json:"genres"`
-	ProductionCompanies []tmdbRawNamed  `json:"production_companies"`
-	VoteAverage         float64         `json:"vote_average"`
-	Runtime             int             `json:"runtime"`
-	ReleaseDate         string          `json:"release_date"`
-	PosterPath          string          `json:"poster_path"`
-	BackdropPath        string          `json:"backdrop_path"`
-	IMDBID              string          `json:"imdb_id"`
+	ID                  int64          `json:"id"`
+	Title               string         `json:"title"`
+	OriginalTitle       string         `json:"original_title"`
+	Overview            string         `json:"overview"`
+	Tagline             string         `json:"tagline"`
+	Genres              []tmdbRawNamed `json:"genres"`
+	ProductionCompanies []tmdbRawNamed `json:"production_companies"`
+	VoteAverage         float64        `json:"vote_average"`
+	Runtime             int            `json:"runtime"`
+	ReleaseDate         string         `json:"release_date"`
+	PosterPath          string         `json:"poster_path"`
+	BackdropPath        string         `json:"backdrop_path"`
+	IMDBID              string         `json:"imdb_id"`
 	Credits             struct {
 		Cast []tmdbRawPerson `json:"cast"`
 		Crew []tmdbRawPerson `json:"crew"`
@@ -744,7 +744,7 @@ func tmdbCleanName(name string) string {
 		if tmdbQualityToken.MatchString(low) {
 			continue
 		}
-		if tmdbYearTail.MatchString(" " + t + " ") && len(t) == 4 {
+		if tmdbYearTail.MatchString(" "+t+" ") && len(t) == 4 {
 			if _, e := strconv.Atoi(t); e == nil {
 				continue
 			}

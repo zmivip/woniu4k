@@ -655,12 +655,12 @@ func (a *App) playbackStatus(ctx context.Context) M {
 		return M{"Enabled": false}
 	}
 	out := M{
-		"Enabled":           true,
-		"PublicStreamBase":  p.public.String(),
-		"MemberAuthBridge":  p.memberAuthListen != "",
-		"MemberDataDir":     p.memberDataDir,
-		"CookieDir":         p.cookieDir,
-		"GuangyaDir":        p.gyUsersDir,
+		"Enabled":          true,
+		"PublicStreamBase": p.public.String(),
+		"MemberAuthBridge": p.memberAuthListen != "",
+		"MemberDataDir":    p.memberDataDir,
+		"CookieDir":        p.cookieDir,
+		"GuangyaDir":       p.gyUsersDir,
 	}
 	type result struct {
 		key string

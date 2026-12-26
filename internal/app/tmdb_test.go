@@ -34,9 +34,9 @@ func tmdbFakeServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	movie := map[string]any{
 		"id": 535167, "title": "流浪地球", "original_title": "The Wandering Earth",
 		"overview": "太阳即将毁灭，人类启动流浪地球计划。", "tagline": "希望是我们回家的方向",
-		"genres":              []map[string]string{{"name": "科幻"}, {"name": "冒险"}},
+		"genres":               []map[string]string{{"name": "科幻"}, {"name": "冒险"}},
 		"production_companies": []map[string]string{{"name": "中国电影股份有限公司"}},
-		"vote_average": 7.9, "runtime": 125, "release_date": "2019-02-05",
+		"vote_average":         7.9, "runtime": 125, "release_date": "2019-02-05",
 		"poster_path": "/p1.jpg", "backdrop_path": "/b1.jpg", "imdb_id": "tt7605074",
 		"credits": map[string]any{
 			"cast": []map[string]string{{"name": "吴京", "character": "刘培强", "profile_path": "/a1.jpg"}},
@@ -46,8 +46,8 @@ func tmdbFakeServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	tv := map[string]any{
 		"id": 1399, "name": "权力的游戏", "original_name": "Game of Thrones",
 		"overview": "维斯特洛大陆的权力斗争。", "tagline": "凛冬将至",
-		"genres": []map[string]string{{"name": "剧情"}},
-		"networks": []map[string]string{{"name": "HBO"}},
+		"genres":       []map[string]string{{"name": "剧情"}},
+		"networks":     []map[string]string{{"name": "HBO"}},
 		"vote_average": 8.4, "episode_run_time": []int{60}, "first_air_date": "2011-04-17",
 		"poster_path": "/tv1.jpg", "backdrop_path": "/tvb1.jpg",
 		"created_by": []map[string]string{{"name": "大卫·贝尼奥夫"}},
@@ -123,12 +123,12 @@ func tmdbTestDir(t *testing.T) string {
 
 func TestTMDBHelpers(t *testing.T) {
 	cases := map[string]string{
-		"流浪地球 (2019) 1080p WEB-DL":            "流浪地球",
-		"权力的游戏.S01E01.1080p.BluRay.x265":     "权力的游戏 S01E01",
-		"Movie {tmdb-550}":                     "Movie",
-		"Dune_2021_2160p_HDR":                  "Dune",
-		"流浪地球（2019）":                          "流浪地球",
-		"The.Matrix.1999.REPACK.10bit":         "The Matrix",
+		"流浪地球 (2019) 1080p WEB-DL":       "流浪地球",
+		"权力的游戏.S01E01.1080p.BluRay.x265": "权力的游戏 S01E01",
+		"Movie {tmdb-550}":               "Movie",
+		"Dune_2021_2160p_HDR":            "Dune",
+		"流浪地球（2019）":                     "流浪地球",
+		"The.Matrix.1999.REPACK.10bit":   "The Matrix",
 	}
 	for in, want := range cases {
 		if got := tmdbCleanName(in); got != want {
